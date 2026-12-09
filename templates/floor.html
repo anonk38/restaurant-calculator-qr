@@ -77,7 +77,7 @@ var $=function(s){return document.querySelector(s)};
 var ic=function(n){return '<svg class="i"><use href="#i-'+n+'"/></svg>'};
 var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
 var CSYM={BDT:'৳',USD:'$',GBP:'£'};
-var S=null,view=location.hash.slice(1)||'floor',sel=null,stn='all',pay={n:1,tip:0,method:null,cust:'',tid:0,gm:''},done=null,ackF=null,knownF={},lastRing=0;
+var S=null,view=location.hash.slice(1)||'floor',sel=null,stn='all',pay={n:1,tip:0,method:null,cust:'',tid:0,gm:'',coupon:'',cp:null,cmsg:'',redeem:false,loy:null,loyq:''},done=null,ackF=null,knownF={},lastRing=0;
 function money(n){return (CSYM[S&&S.cur]||'')+(Math.round(n*100)/100).toLocaleString(S&&S.cur==='BDT'?'en-IN':'en-US',{minimumFractionDigits:0,maximumFractionDigits:2})}
 function age(s){s=Math.max(0,s|0);var m=Math.floor(s/60);return m<1?'<1m':m<60?m+'m':Math.floor(m/60)+'h '+(m%60)+'m'}
 var tt;function toast(m,bad){var e=$('#toast');e.textContent=m;e.className='toast on'+(bad?' bad':'');clearTimeout(tt);tt=setTimeout(function(){e.className='toast'},2600)}
@@ -125,6 +125,8 @@ function renderKitchen(){
 }
 function metaLine(c){var m=c.meta;if(!m)return '';var w=[m.name,m.phone].filter(Boolean).join(' · ');return '<div class="mut sm">'+ic('users')+' '+m.split+' &middot; Tip '+m.tip_pct+'%'+(w?'<br>'+esc(w):'')+'</div>'}
 function guestMeta(tid){var m=null;S.calls.forEach(function(c){if(c.tid===tid&&c.kind==='bill'&&c.meta)m=c.meta});return m}
+function loyHtml(){return pay.loy?'<div class="hint" style="margin:8px 0 0">'+ic('star')+' <b>'+esc(pay.loy.name||'')+'</b> · '+pay.loy.visits+' visits · '+pay.loy.points+' points'+(pay.loy.can&&!pay.cp?' <button class="chip'+(pay.redeem?' on':'')+'" data-redeem="1" style="margin-left:6px">Use '+pay.loy.redeem_pts+' pts &rarr; '+(pay.loy.kind==='pct'?pay.loy.value+'%':money(pay.loy.value))+' off</button>':'')+'</div>':''}
+var loyT=null;function loyLater(){clearTimeout(loyT);loyT=setTimeout(function(){var q0=pay.cust;if(q0.length<4){pay.loy=null;pay.loyq=q0;pay.redeem=false;var h=document.getElementById('loyHolder');if(h)h.innerHTML='';return}api('/api/loyalty/lookup?q='+encodeURIComponent(q0)).then(function(r){pay.loyq=q0;pay.loy=(r&&r.found)?r:null;if(!pay.loy)pay.redeem=false;var h=document.getElementById('loyHolder');if(h)h.innerHTML=loyHtml()})},600)}
 /* ---------- pay ---------- */
 function renderPay(){
   var h='<div class="chips">'+S.tables.map(function(t){return '<button class="chip'+(t.id===sel?' on':'')+'" data-pay="'+t.id+'">'+esc(t.label)+(t.due?' &middot; '+money(t.due):'')+'</button>'}).join('')+'</div>';
@@ -132,22 +134,27 @@ function renderPay(){
   var t=S.tables.filter(function(x){return x.id===sel})[0];
   if(!t){h+='<div class="empty">Pick a table above.<br>উপরে একটি টেবিল বেছে নিন।</div>';$('#v-pay').innerHTML=h;return}
   var gm=guestMeta(t.id),gk=gm?JSON.stringify(gm):'';
-  if(pay.tid!==t.id){pay.tid=t.id;pay.gm='';pay.cust='';pay.n=1;pay.tip=0}
-  if(gm&&pay.gm!==gk){pay.gm=gk;pay.n=gm.split||1;pay.tip=gm.tip_pct||0;pay.cust=[gm.name,gm.phone].filter(Boolean).join(' · ')}
+  if(pay.tid!==t.id){pay.tid=t.id;pay.gm='';pay.cust='';pay.n=1;pay.tip=0;pay.coupon='';pay.cp=null;pay.cmsg='';pay.redeem=false;pay.loy=null;pay.loyq=''}
+  if(gm&&pay.gm!==gk){pay.gm=gk;pay.n=gm.split||1;pay.tip=gm.tip_pct||0;pay.cust=[gm.name,gm.phone].filter(Boolean).join(' · ');pay.coupon=gm.coupon||'';pay.cp=null;pay.cmsg='';pay.redeem=!!gm.redeem;pay.loy=null;pay.loyq=''}
   var os=S.orders.filter(function(o){return o.tid===t.id}),hasNew=os.some(function(o){return o.status==='new'}),real=os.filter(function(o){return o.status!=='new'});
   var agg={};real.forEach(function(o){o.items.forEach(function(i){var a=agg[i.id]=agg[i.id]||{n:i.n,p:i.p,q:0};a.q+=i.q})});
-  var list=Object.keys(agg).map(function(k){return agg[k]}),sub=list.reduce(function(s,i){return s+i.p*i.q},0),sp=+S.settings.svc||0,vp=+S.settings.vat||0,svc=sub*sp/100,vat=(sub+svc)*vp/100,total=Math.round((sub+svc+vat)*100)/100,tip=Math.round(sub*pay.tip)/100,grand=Math.round((total+tip)*100)/100;
+  var list=Object.keys(agg).map(function(k){return agg[k]}),sub=list.reduce(function(s,i){return s+i.p*i.q},0),sp=+S.settings.svc||0,vp=+S.settings.vat||0;
+  var dr=pay.cp||(pay.redeem&&pay.loy&&pay.loy.can?pay.loy:null),disc=dr?Math.max(0,Math.min(sub,dr.kind==='pct'?sub*dr.value/100:+dr.value)):0,after=sub-disc,svc=after*sp/100,vat=(after+svc)*vp/100,total=Math.round((after+svc+vat)*100)/100,tip=Math.round(after*pay.tip)/100,grand=Math.round((total+tip)*100)/100;
+  if(pay.coupon&&!pay.cp&&!pay.cchk&&real.length){pay.cchk=1;api('/api/coupon/check',{code:pay.coupon,sub:sub}).then(function(r){pay.cchk=0;if(r.ok){pay.cp={code:r.code,kind:r.kind,value:r.value};pay.cmsg=''}else{pay.cmsg=r.msg||r.__err||'';pay.coupon=''}renderPay()})}
+  if(pay.cust&&pay.cust.length>=4&&pay.loyq!==pay.cust&&!pay.lchk){pay.lchk=1;var q0=pay.cust;api('/api/loyalty/lookup?q='+encodeURIComponent(q0)).then(function(r){pay.lchk=0;pay.loyq=q0;pay.loy=(r&&r.found)?r:null;if(!pay.loy)pay.redeem=false;renderPay()})}
   if(S.methods.indexOf(pay.method)<0)pay.method=S.methods[0];
   var cents=Math.round(grand*100),base=Math.floor(cents/pay.n),rem=cents-base*pay.n,sh=[];for(var i=0;i<pay.n;i++)sh.push((base+(i<rem?1:0))/100);
   h+='<div class="payg"><div class="card"><h2>'+ic('receipt')+esc(t.label)+' <small>Bill</small></h2>';
   if(!os.length)h+='<div class="empty">Nothing to pay on this table.<br>এই টেবিলে কোনো অর্ডার নেই।</div>';
   else{
     if(hasNew)h+='<div class="alert alert-err">'+ic('alert')+'<span>New orders are waiting. Send them to the kitchen or reject them first.</span></div>';
-    h+=list.map(function(i){return '<div class="line"><span>'+i.q+' × '+esc(i.n)+'</span><span>'+money(i.p*i.q)+'</span></div>'}).join('')+'<div class="line" style="border-top:1px solid var(--line-2);margin-top:6px"><span class="mut">Subtotal</span><span>'+money(sub)+'</span></div>'+(svc?'<div class="line"><span class="mut">Service ('+sp+'%)</span><span>'+money(svc)+'</span></div>':'')+(vat?'<div class="line"><span class="mut">VAT ('+vp+'%)</span><span>'+money(vat)+'</span></div>':'')+(tip?'<div class="line"><span class="mut">Tip ('+pay.tip+'%)</span><span>'+money(tip)+'</span></div>':'')+'<div class="line t"><span>Total</span><span>'+money(grand)+'</span></div>'}
+    h+=list.map(function(i){return '<div class="line"><span>'+i.q+' × '+esc(i.n)+'</span><span>'+money(i.p*i.q)+'</span></div>'}).join('')+'<div class="line" style="border-top:1px solid var(--line-2);margin-top:6px"><span class="mut">Subtotal</span><span>'+money(sub)+'</span></div>'+(disc?'<div class="line" style="color:#4ade80"><span>Discount'+(pay.cp?' ('+esc(pay.cp.code)+')':' (points)')+'</span><span>−'+money(disc)+'</span></div>':'')+(svc?'<div class="line"><span class="mut">Service ('+sp+'%)</span><span>'+money(svc)+'</span></div>':'')+(vat?'<div class="line"><span class="mut">VAT ('+vp+'%)</span><span>'+money(vat)+'</span></div>':'')+(tip?'<div class="line"><span class="mut">Tip ('+pay.tip+'%)</span><span>'+money(tip)+'</span></div>':'')+'<div class="line t"><span>Total</span><span>'+money(grand)+'</span></div>'}
   h+='</div><div class="card"><h2>'+ic('split')+'Split &amp; pay</h2><div class="lbl">People <span class="mut">(জন)</span></div><div class="stp"><button data-n="-1" aria-label="−">'+ic('minus')+'</button><output>'+pay.n+'</output><button data-n="1" aria-label="+">'+ic('plus')+'</button></div>'+
    (pay.n>1?'<div class="shares">'+sh.map(function(x,i){return '<span>'+(i+1)+': '+money(x)+'</span>'}).join('')+'</div>':'')+
    '<div class="lbl" style="margin-top:16px">Tip</div><div class="chips">'+[0,5,10,15].map(function(p){return '<button class="chip'+(pay.tip===p?' on':'')+'" data-tip="'+p+'">'+p+'%</button>'}).join('')+'</div>'+
-   '<div class="lbl" style="margin-top:16px">Customer name / phone <span class="mut">(optional)</span></div><input id="payCust" maxlength="80" value="'+esc(pay.cust)+'" placeholder="Name or phone" style="width:100%;min-height:44px;padding:.6rem .8rem;border-radius:10px;border:1px solid var(--line);font-size:16px">'+(gm?'<div class="hint" style="margin:6px 0 0">'+ic('checkc')+' Guest chose: '+gm.split+' people, tip '+gm.tip_pct+'%</div>':'')+'<div class="lbl" style="margin-top:12px">Payment method <span class="mut">(পেমেন্ট)</span></div><div class="chips">'+S.methods.map(function(m){return '<button class="chip'+(pay.method===m?' on':'')+'" data-m="'+m+'">'+({cash:'Cash',bkash:'bKash',nagad:'Nagad',card:'Card',wallet:'Wallet'}[m]||m)+'</button>'}).join('')+'</div>'+
+   '<div class="lbl" style="margin-top:16px">Customer name / phone <span class="mut">(optional)</span></div><input id="payCust" maxlength="80" value="'+esc(pay.cust)+'" placeholder="Name or phone" style="width:100%;min-height:44px;padding:.6rem .8rem;border-radius:10px;border:1px solid var(--line);font-size:16px">'+(gm?'<div class="hint" style="margin:6px 0 0">'+ic('checkc')+' Guest chose: '+gm.split+' people, tip '+gm.tip_pct+'%</div>':'')+'<div id="loyHolder">'+loyHtml()+'</div>'+
+   '<div class="lbl" style="margin-top:12px">Coupon code <span class="mut">(optional)</span></div>'+(pay.cp?'<div class="chips"><button class="chip on" data-cpx="1">'+esc(pay.cp.code)+' &times;</button></div>':'<div style="display:flex;gap:8px"><input id="payCoupon" maxlength="30" value="'+esc(pay.coupon)+'" placeholder="CODE" style="flex:1;min-width:0;min-height:44px;padding:.6rem .8rem;border-radius:10px;border:1px solid var(--line);font-size:16px;text-transform:uppercase"><button class="btn" data-cpa="1">Apply</button></div>')+(pay.cmsg?'<div class="hint" style="color:#f87171;margin:6px 0 0">'+esc(pay.cmsg)+'</div>':'')+(gm&&gm.coupon&&!pay.cp&&!pay.cmsg?'<div class="hint" style="margin:6px 0 0">Guest entered: '+esc(gm.coupon)+'</div>':'')+
+   '<div class="lbl" style="margin-top:12px">Payment method <span class="mut">(পেমেন্ট)</span></div><div class="chips">'+S.methods.map(function(m){return '<button class="chip'+(pay.method===m?' on':'')+'" data-m="'+m+'">'+({cash:'Cash',bkash:'bKash',nagad:'Nagad',card:'Card',wallet:'Wallet'}[m]||m)+'</button>'}).join('')+'</div>'+
    '<button class="btn btn-primary btn-block" id="payGo" style="margin-top:8px" '+(!real.length||hasNew?'disabled':'')+'>'+ic('checkc')+'Mark paid &amp; save bill</button><div class="hint" style="margin:10px 0 0">Tip is recorded separately and is not counted as sales.</div></div></div>';
   $('#v-pay').innerHTML=h;
 }
@@ -162,7 +169,7 @@ function render(){
 }
 function go(v){view=v;history.replaceState(null,'','#'+v);Array.prototype.forEach.call(document.querySelectorAll('.view'),function(x){x.classList.toggle('on',x.id==='v-'+v)});Array.prototype.forEach.call(document.querySelectorAll('#tabs button'),function(b){b.classList.toggle('on',b.dataset.v===v)});render();window.scrollTo(0,0)}
 var last='';
-document.addEventListener('input',function(e){if(e.target.id==='payCust')pay.cust=e.target.value});
+document.addEventListener('input',function(e){if(e.target.id==='payCust'){pay.cust=e.target.value;loyLater()}if(e.target.id==='payCoupon')pay.coupon=e.target.value.toUpperCase()});
 function poll(){api('/api/floor/state').then(function(j){if(j.__err){return}var s=JSON.stringify(j,function(k,v){return (k==='ago'||k==='uago')?Math.floor(v/60):v});if(s===last)return;last=s;S=j;render()})}
 document.addEventListener('click',function(e){
   var b=e.target.closest('button,a');if(!b)return;
@@ -174,9 +181,12 @@ document.addEventListener('click',function(e){
   else if(b.dataset.n){pay.n=Math.max(1,Math.min(30,pay.n+ +b.dataset.n));renderPay()}
   else if(b.dataset.tip!=null){pay.tip=+b.dataset.tip;renderPay()}
   else if(b.dataset.m){pay.method=b.dataset.m;renderPay()}
+  else if(b.dataset.redeem){pay.redeem=!pay.redeem;renderPay()}
+  else if(b.dataset.cpx){pay.cp=null;pay.coupon='';pay.cmsg='';renderPay()}
+  else if(b.dataset.cpa){var cv=($('#payCoupon')||{}).value||'';cv=cv.trim();if(!cv)return;pay.coupon=cv.toUpperCase();pay.cp=null;pay.cmsg='';pay.redeem=false;renderPay()}
   else if(b.id==='autoBtn'){b.disabled=true;api('/api/floor/auto',{on:!S.auto.on,min:+$('#autoMin').value}).then(function(r){if(r.__err)toast(r.__err,true);last='';poll()})}
   else if(b.id==='doneOk'){done=null;sel=null;renderPay()}
-  else if(b.id==='payGo'){b.disabled=true;b.classList.add('is-loading');api('/api/floor/pay',{tid:sel,split:pay.n,tip_pct:pay.tip,method:pay.method,cust:pay.cust}).then(function(r){if(r.__err){toast(r.__err,true);b.disabled=false;b.classList.remove('is-loading');return}done=r;pay.n=1;pay.tip=0;pay.cust='';pay.tid=0;last='';poll();renderPay()})}
+  else if(b.id==='payGo'){b.disabled=true;b.classList.add('is-loading');api('/api/floor/pay',{tid:sel,split:pay.n,tip_pct:pay.tip,method:pay.method,cust:pay.cust,coupon:pay.cp?pay.cp.code:'',redeem:!!(pay.redeem&&pay.loy&&pay.loy.can&&!pay.cp)}).then(function(r){if(r.__err){toast(r.__err,true);b.disabled=false;b.classList.remove('is-loading');return}done=r;pay.n=1;pay.tip=0;pay.cust='';pay.tid=0;pay.coupon='';pay.cp=null;pay.redeem=false;pay.loy=null;last='';poll();renderPay()})}
 });
 document.addEventListener('change',function(e){if(e.target.id==='autoMin')api('/api/floor/auto',{on:S.auto.on,min:+e.target.value}).then(function(){last='';poll()})});
 function tick(){Array.prototype.forEach.call(document.querySelectorAll('.cd'),function(e){var l=Math.max(0,Math.round((+e.dataset.end-Date.now())/1000));e.lastChild.textContent=' Auto-send in '+Math.floor(l/60)+':'+('0'+(l%60)).slice(-2)})}

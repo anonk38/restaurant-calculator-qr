@@ -152,13 +152,17 @@ function sendOrder(){
 /* ---- orders ---- */
 var STEPS=['new','cooking','ready','served'];
 T.bn.cname='আপনার নাম (ঐচ্ছিক)';T.bn.cphone='ফোন নম্বর (ঐচ্ছিক)';T.bn.cnote='নাম/ফোন দিলে পরের বার আপনাকে চিনতে সুবিধা হবে।';
+T.bn.cpn='কুপন কোড (ঐচ্ছিক)';T.bn.apply='প্রয়োগ';T.bn.disc='ছাড়';T.bn.mypts='আপনার পয়েন্ট';T.bn.ptsuse='পয়েন্ট ব্যবহার করুন';
+T.en.cpn='Coupon code (optional)';T.en.apply='Apply';T.en.disc='Discount';T.en.mypts='Your points';T.en.ptsuse='points: use them';
 T.en.cname='Your name (optional)';T.en.cphone='Phone number (optional)';T.en.cnote='Share your name/phone so we can recognise you next time.';
 var ORD_OPEN={}; // split state
 var sp={n:2,tip:0};
 var CU={name:'',phone:''};try{CU=JSON.parse(localStorage.getItem('g_cust')||'')||CU}catch(e){}
-var upT=null;function billMeta(){return {split:sp.n,tip_pct:sp.tip,name:CU.name,phone:CU.phone}}
+var upT=null;function billMeta(){return {split:sp.n,tip_pct:sp.tip,name:CU.name,phone:CU.phone,coupon:CP.ap?CP.ap.code:'',redeem:!!(PT.use&&PT.p&&PT.p.can&&!CP.ap)}}
+var CP={code:'',ap:null,msg:''},PT={p:null,use:false},ptT=null;
 function resend(){if(!ST.bill)return;clearTimeout(upT);upT=setTimeout(function(){post('/api/g/'+TOK+'/call',Object.assign({kind:'bill'},billMeta()))},900)}
-function calcDue(){var sub=+ST.table_sub||0;var svc=sub*(+S.svc||0)/100,vat=(sub+svc)*(+S.vat||0)/100;return {sub:sub,svc:svc,vat:vat,total:sub+svc+vat}}
+function discAmt(sub){var r=CP.ap||(PT.use&&PT.p&&PT.p.can?PT.p:null);if(!r)return 0;return Math.max(0,Math.min(sub,r.kind==='pct'?sub*r.value/100:+r.value))}
+function calcDue(){var sub=+ST.table_sub||0,d=discAmt(sub),a=sub-d;var svc=a*(+S.svc||0)/100,vat=(a+svc)*(+S.vat||0)/100;return {sub:sub,disc:d,after:a,svc:svc,vat:vat,total:a+svc+vat}}
 function renderOrders(){
   var el=$('#v-orders'),os=ST.orders,h='';
   var unpaid=os.filter(function(o){return !o.paid}),paid=os.filter(function(o){return o.paid});
@@ -172,13 +176,16 @@ function renderOrders(){
     if(o.status==='new'&&!o.paid)h+='<div class="mut sm" style="margin-top:6px">'+ic('hourglass')+' '+esc(t('wait'))+'</div><button class="btn dng" data-cancel="'+o.id+'" style="margin-top:8px">'+ic('x')+esc(t('cancel'))+'</button>';
     h+='</div>'});
   h+='</div>';
-  if(unpaid.length&&(ST.table_n||0)>0){var c=calcDue(),per=sp.n,tipAmt=c.sub*sp.tip/100,gr=c.total+tipAmt;
+  if(unpaid.length&&(ST.table_n||0)>0){var c=calcDue(),per=sp.n,tipAmt=c.after*sp.tip/100,gr=c.total+tipAmt;
     h+='<div class="card"><h2>'+ic('split')+esc(t('split'))+'</h2><div class="row sm" style="justify-content:space-between"><span>'+esc(t('sub'))+'</span><span>'+money(c.sub)+'</span></div>'+
+      (c.disc?'<div class="row sm" style="justify-content:space-between;color:var(--ok,#4ade80)"><span>'+esc(t('disc'))+'</span><span>−'+money(c.disc)+'</span></div>':'')+
       (c.svc?'<div class="row sm" style="justify-content:space-between"><span>'+esc(t('svc'))+'</span><span>'+money(c.svc)+'</span></div>':'')+(c.vat?'<div class="row sm" style="justify-content:space-between"><span>'+esc(t('vat'))+'</span><span>'+money(c.vat)+'</span></div>':'')+
       '<div class="tot" style="padding:6px 0"><span>'+esc(t('sofar'))+'</span><span>'+money(c.total)+'</span></div>'+
       '<div class="lbl mut sm">'+esc(t('people'))+'</div><div class="row"><div class="qty"><button data-sp="-1" aria-label="−">'+ic('minus')+'</button><output>'+dg(sp.n)+'</output><button class="add" data-sp="1" aria-label="+">'+ic('plus')+'</button></div></div>'+
       '<div class="lbl mut sm" style="margin-top:10px">'+esc(t('tip'))+'</div><div class="pills">'+[0,5,10,15].map(function(p){return '<button data-tip="'+p+'" class="'+(sp.tip===p?'on':'')+'">'+dg(p)+'%</button>'}).join('')+'</div>'+
       '<div style="margin-top:12px" class="row" ><span class="mut">'+esc(t('each'))+'</span><span class="pp">'+money(Math.ceil(gr/per*100)/100)+'</span></div><div class="mut sm">'+esc(t('est'))+'</div>'+
+      '<div class="lbl mut sm" style="margin-top:12px">'+esc(t('cpn'))+'</div>'+(CP.ap?'<div class="row" style="justify-content:space-between"><span class="badge ok">'+ic('checkc')+esc(CP.ap.code)+'</span><button class="btn" data-cpn="clear">'+ic('x')+'</button></div>':'<div class="row"><input class="gin" id="cuCode" maxlength="30" autocomplete="off" value="'+esc(CP.code)+'" style="flex:1;min-width:0;text-transform:uppercase"><button class="btn" data-cpn="apply">'+esc(t('apply'))+'</button></div>')+(CP.msg?'<div class="mut sm" style="color:#f87171;margin-top:4px">'+esc(CP.msg)+'</div>':'')+
+      (PT.p&&PT.p.found?'<div class="row sm" style="justify-content:space-between;margin-top:10px"><span>'+ic('star')+' '+esc(t('mypts'))+': <b>'+dg(PT.p.points)+'</b></span>'+(PT.p.can&&!CP.ap?'<button class="btn'+(PT.use?' pri':'')+'" data-pt="toggle">'+dg(PT.p.redeem_pts)+' '+esc(t('ptsuse'))+'</button>':'')+'</div>':'')+
       '<div style="margin-top:12px">'+(ST.bill?'<div class="badge ok" style="margin-bottom:8px">'+ic('checkc')+esc(t('billask'))+'</div><br><button class="btn dng" data-call="bill" data-cancel-call="1">'+ic('x')+esc(t('cancel'))+'</button>':'<div class="lbl mut sm">'+esc(t('cname'))+'</div><input class="gin" id="cuName" maxlength="60" autocomplete="name" value="'+esc(CU.name)+'" style="width:100%;margin-bottom:8px"><div class="lbl mut sm">'+esc(t('cphone'))+'</div><input class="gin" id="cuPhone" type="tel" inputmode="tel" maxlength="20" autocomplete="tel" value="'+esc(CU.phone)+'" style="width:100%"><div class="mut sm" style="margin:6px 0 10px">'+esc(t('cnote'))+'</div><button class="btn pri blk" data-call="bill">'+ic('receipt')+esc(t('bill'))+'</button>')+'</div></div>'}
   else if(paid.length)h+='<div class="card"><div class="row"><span style="flex:1">'+esc(t('paidmsg'))+'</span><button class="btn pri" data-go="review">'+ic('star')+esc(t('review'))+'</button></div></div>';
   el.innerHTML=h;
@@ -186,12 +193,18 @@ function renderOrders(){
 $('#v-orders').addEventListener('click',function(e){
   var b=e.target.closest('button');if(!b)return;
   if(b.dataset.cancel)post('/api/g/'+TOK+'/order/'+b.dataset.cancel+'/cancel',{dev:DEV}).then(function(r){if(r.__err)toast(r.__err);poll()});
+  else if(b.dataset.cpn==='apply'){var code=($('#cuCode')||{}).value||CP.code;code=code.trim();if(!code)return;CP.code=code.toUpperCase();post('/api/g/'+TOK+'/coupon',{code:code}).then(function(r){if(r.__err){CP.msg=r.__err}else if(r.ok){CP.ap={code:r.code,kind:r.kind,value:r.value};CP.msg='';PT.use=false}else CP.msg=r.msg||'';renderOrders();resend()})}
+  else if(b.dataset.cpn==='clear'){CP.ap=null;CP.code='';CP.msg='';renderOrders();resend()}
+  else if(b.dataset.pt==='toggle'){PT.use=!PT.use;renderOrders();resend()}
   else if(b.dataset.sp){sp.n=Math.max(1,Math.min(30,sp.n+ +b.dataset.sp));renderOrders();resend()}
   else if(b.dataset.tip!=null){sp.tip=+b.dataset.tip;renderOrders();resend()}
   else if(b.dataset.call)post('/api/g/'+TOK+'/call',b.dataset.cancelCall?{kind:b.dataset.call,cancel:true}:Object.assign({kind:b.dataset.call},billMeta())).then(function(r){if(r.__err)toast(r.__err);poll()});
   else if(b.dataset.go)go(b.dataset.go);
 });
-$('#v-orders').addEventListener('input',function(e){var id=e.target.id;if(id==='cuName'||id==='cuPhone'){CU[id==='cuName'?'name':'phone']=e.target.value.slice(0,id==='cuName'?60:20);try{localStorage.setItem('g_cust',JSON.stringify(CU))}catch(x){}resend()}});
+$('#v-orders').addEventListener('input',function(e){var id=e.target.id;if(id==='cuCode'){CP.code=e.target.value.toUpperCase();return}
+  if(id==='cuName'||id==='cuPhone'){CU[id==='cuName'?'name':'phone']=e.target.value.slice(0,id==='cuName'?60:20);try{localStorage.setItem('g_cust',JSON.stringify(CU))}catch(x){}if(id==='cuPhone')ptLookup();resend()}});
+function ptLookup(){clearTimeout(ptT);var ph=(CU.phone||'').replace(/\D/g,'');if(ph.length<7){if(PT.p){PT.p=null;PT.use=false;renderOrders()}return}ptT=setTimeout(function(){post('/api/g/'+TOK+'/points',{phone:CU.phone}).then(function(r){PT.p=(r&&r.found)?r:null;if(!PT.p)PT.use=false;renderOrders()})},700)}
+ptLookup();
 /* ---- waiter ---- */
 function renderWaiter(){var b=$('#bWaiter');b.classList.toggle('on',ST.waiter);$('#bWaiterT').textContent=ST.waiter?t('wcalled'):t('waiter')}
 $('#bWaiter').onclick=function(){var on=!ST.waiter;post('/api/g/'+TOK+'/call',{kind:'waiter',cancel:!on}).then(function(r){if(r.__err){toast(r.__err);return}ST.waiter=on;renderWaiter();toast(on?t('wtoast'):t('wback'))})};

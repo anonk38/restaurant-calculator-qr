@@ -260,6 +260,30 @@ CREATE INDEX IF NOT EXISTS ix_exp_day ON expenses(day);""")
         p = points(e, c)
         return jsonify(on=True, found=1, name=e['name'] or e['phone'], visits=e['visits'], spent=e['spent'], points=p, redeem_pts=c['redeem_pts'], kind=c['kind'], value=c['value'], can=1 if p >= c['redeem_pts'] else 0)
 
+    def find_cust(cust):
+        rows = app.config['CUST_ROWS'](); np = app.config['NORM_PHONE']; cu = str(cust or '')
+        ph = np(cu); name = re.sub(r'\+?\d[\d\s-]{6,}\d', '', cu).strip(' ·-,:')
+        return rows.get(ph or name.lower())
+
+    def price(sub, coupon='', redeem=False, cust=''):
+        """One place that turns a coupon code or a points redemption into a discount (used by the Floor payment)."""
+        ensure(); out = {'disc': 0.0, 'dtype': 'amt', 'dval': 0.0, 'coupon': '', 'redeem': 0, 'err': ''}
+        code = re.sub(r'[^A-Za-z0-9_-]', '', str(coupon or ''))[:30].upper()
+        if code and redeem: out['err'] = 'Use either a coupon or points, not both'; return out
+        if code:
+            r, msg = coupon_check(code, sub)
+            if not r: out['err'] = 'Coupon: ' + msg; return out
+            kind, val = r['kind'], r['value']; out['coupon'] = r['code']
+        elif redeem:
+            c = loy_cfg(); e = find_cust(cust)
+            if not c['on'] or not e or points(e, c) < c['redeem_pts']: out['err'] = 'Not enough loyalty points'; return out
+            kind, val = c['kind'], c['value']; out['redeem'] = int(c['redeem_pts'])
+        else: return out
+        d = sub * val / 100 if kind == 'pct' else val
+        out.update(disc=round(min(max(d, 0), sub), 2), dtype=kind, dval=val); return out
+    app.config['PRICE'] = price; app.config['COUPON_CHECK'] = coupon_check; app.config['OPS_ENSURE'] = ensure
+    app.config['LOY_CFG'] = loy_cfg; app.config['FIND_CUST'] = find_cust
+
     def settle_bill(b, cust_balance_ok=True):
         """Called from api_bill before saving: checks the redemption / coupon. Returns an error string or ''."""
         ensure()

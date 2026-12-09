@@ -195,6 +195,30 @@ def init(app, db, need, me, log, CURS):
         db().commit()
         return jsonify(ok=1) if n else (jsonify(error='already confirmed: ask the staff'), 409)
 
+    @app.post('/api/g/<tok>/coupon')
+    def guest_coupon(tok):
+        t = table_by_token(tok); j = json_body()
+        if not t: return jsonify(error='unknown table'), 404
+        if not ratelimit('cpn:%s' % ip(), 12, 300): return jsonify(error='too many tries, wait a few minutes'), 429
+        app.config['OPS_ENSURE']()
+        sub = db().execute("SELECT COALESCE(SUM(total),0) s FROM orders WHERE tid=? AND paid=0 AND status!='cancelled'", (t['id'],)).fetchone()['s']
+        r, msg = app.config['COUPON_CHECK'](j.get('code'), sub)
+        if not r: return jsonify(ok=0, msg=msg)
+        return jsonify(ok=1, code=r['code'], kind=r['kind'], value=r['value'])
+
+    @app.post('/api/g/<tok>/points')
+    def guest_points(tok):
+        """Only a points number comes back (no name, no history), and only for a phone the guest typed."""
+        t = table_by_token(tok); j = json_body()
+        if not t: return jsonify(error='unknown table'), 404
+        if not ratelimit('pts:%s' % ip(), 12, 300): return jsonify(error='too many tries, wait a few minutes'), 429
+        app.config['OPS_ENSURE'](); c = app.config['LOY_CFG']()
+        ph = norm_phone(str(j.get('phone') or ''))
+        e = app.config['CUST_ROWS']().get(ph) if (c['on'] and ph) else None
+        if not e: return jsonify(on=bool(c['on']), found=0)
+        p = app.config['LOY_POINTS'](e, c)
+        return jsonify(on=True, found=1, points=p, redeem_pts=c['redeem_pts'], kind=c['kind'], value=c['value'], can=1 if p >= c['redeem_pts'] else 0)
+
     @app.post('/api/g/<tok>/call')
     def guest_call(tok):
         t = table_by_token(tok); j = json_body()
@@ -208,7 +232,8 @@ def init(app, db, need, me, log, CURS):
         if kind == 'bill':   # what the guest chose on the phone: staff do not have to ask again
             try: n = max(1, min(30, int(j.get('split') or 1))); tp = max(0, min(50, float(j.get('tip_pct') or 0)))
             except (TypeError, ValueError): n, tp = 1, 0
-            meta = json.dumps({'split': n, 'tip_pct': tp, 'name': re.sub(r'[<>]', '', str(j.get('name') or ''))[:60].strip(),
+            cp = re.sub(r'[^A-Za-z0-9_-]', '', str(j.get('coupon') or ''))[:30].upper()
+            meta = json.dumps({'split': n, 'tip_pct': tp, 'coupon': cp, 'redeem': bool(j.get('redeem')) and not cp, 'name': re.sub(r'[<>]', '', str(j.get('name') or ''))[:60].strip(),
                                'phone': re.sub(r'[^0-9+ -]', '', str(j.get('phone') or ''))[:20].strip()}, ensure_ascii=False)
         if not db().execute('SELECT 1 FROM calls WHERE tid=? AND kind=? AND done=0', (t['id'], kind)).fetchone():
             db().execute('INSERT INTO calls(tid,kind,meta) VALUES(?,?,?)', (t['id'], kind, meta)); db().commit()
@@ -301,12 +326,16 @@ def init(app, db, need, me, log, CURS):
                 a = agg.setdefault(i['id'], {'id': i['id'], 'name': i['n'], 'price': i['p'], 'qty': 0}); a['qty'] += i['q']
         its = list(agg.values()); sub = sum(i['price'] * i['qty'] for i in its)
         sp, vp = float(s.get('svc') or 0), float(s.get('vat') or 0)
-        svc = sub * sp / 100; vat = (sub + svc) * vp / 100; total = r2(sub + svc + vat)
-        tip = r2(sub * tip_pct / 100); grand = r2(total + tip)
+        pr = {'disc': 0.0, 'dtype': 'amt', 'dval': 0.0, 'coupon': '', 'redeem': 0, 'err': ''}
+        if (j.get('coupon') or j.get('redeem')) and app.config.get('PRICE'):
+            pr = app.config['PRICE'](sub, j.get('coupon'), bool(j.get('redeem')), cust)
+            if pr['err']: return jsonify(error=pr['err']), 409
+        after = sub - pr['disc']; svc = after * sp / 100; vat = (after + svc) * vp / 100; total = r2(after + svc + vat)
+        tip = r2(after * tip_pct / 100); grand = r2(total + tip)
         cid = 'tbl%d-%s' % (t['id'], secrets.token_hex(5))
         no = d.execute('SELECT COALESCE(MAX(no),0)+1 n FROM bills').fetchone()['n']
         b = {'id': cid, 'no': no, 'date': time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime()), 'table': t['label'], 'cust': cust or 'QR order', 'items': its,
-             'cur': s['cur'], 'dtype': 'amt', 'dval': 0, 'svcP': sp, 'vatP': vp, 'sub': r2(sub), 'disc': 0, 'svc': r2(svc), 'vat': r2(vat), 'total': total,
+             'cur': s['cur'], 'dtype': pr['dtype'], 'dval': pr['dval'], 'svcP': sp, 'vatP': vp, 'sub': r2(sub), 'disc': pr['disc'], 'coupon': pr['coupon'], 'redeem': pr['redeem'], 'svc': r2(svc), 'vat': r2(vat), 'total': total,
              'pay': method, 'paid': total, 'change': 0}
         label = '%s (%s) — %s' % (u['name'], u['emp_id'], u['role'])
         try:
@@ -317,8 +346,9 @@ def init(app, db, need, me, log, CURS):
             d.commit()
         except sqlite3.IntegrityError:
             return jsonify(error='duplicate bill'), 409
+        if pr['coupon'] and app.config.get('COUNT_COUPON'): app.config['COUNT_COUPON'](pr['coupon'])
         log('bill', u['id'], u['emp_id'], 'bill #%d, %s %.2f (table %s, tip %.2f)' % (no, s['cur'], total, t['label'], tip))
-        return jsonify(no=no, total=total, tip=tip, grand=grand, shares=shares(grand, n), cur=s['cur'])
+        return jsonify(no=no, total=total, tip=tip, grand=grand, disc=pr['disc'], shares=shares(grand, n), cur=s['cur'])
 
     # ------------------------------------------------------------------ billing screen: table list + send to kitchen
     @app.get('/api/tables')

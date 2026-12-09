@@ -177,3 +177,9 @@ Floor (new order, waiter call, bill request) and Kitchen (new order to cook) pla
 - **Coupons** (Admin → Coupons & Loyalty): percent or fixed-amount codes with minimum bill, max uses and expiry. Staff type the code on the billing screen and press Apply.
 - **Loyalty points**: switch on in the same page. Points come from the customer name/phone typed on bills (e.g. 1 point per 100 spent); when the staff types a known customer, the billing screen shows their visits/points and a "redeem" button that applies the reward as a discount. Points are checked on the server when the bill is saved.
 - Old databases upgrade themselves (new tables are created on first use).
+
+## V6 — coupons & points for QR guests
+- **Guest page:** a coupon code box (shows the discount and the new total immediately) and, after typing a phone number, the guest's loyalty points with a "use points" button. The choice (coupon / points, tip, people, name, phone) is sent with "Request bill".
+- **Floor → Pay:** the coupon is pre-filled and re-checked by the server; staff see the customer's points and can apply/remove the coupon or redeem points before saving. One of coupon / points per bill. Tip is calculated after the discount.
+- Final amounts are always computed by the server when staff save the bill; the guest figure is an estimate. Coupon use is counted only when the bill is saved.
+- Guests can only see a points number for a phone they type (no name or history), and coupon/points checks are rate-limited.
