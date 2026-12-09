@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="bn"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#c9460a"><meta name="color-scheme" content="dark">
+<title>Floor — Restaurant Calculator</title>
+<style>{% include '_ui.css' %}
+.tabs{display:flex;gap:var(--s2);overflow-x:auto;padding:2px 0 var(--s3);margin-bottom:var(--s2)}
+.tabs button{flex:1 1 0;min-width:110px;display:inline-flex;align-items:center;justify-content:center;gap:.5em;min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--muted);font:inherit;font-weight:700;cursor:pointer}
+.tabs button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.tabs .n{min-width:1.5em;height:1.5em;border-radius:99px;background:var(--accent-text);color:#1a0e06;font-size:.78rem;display:inline-grid;place-items:center;padding:0 .4em}
+.tabs button.on .n{background:#fff;color:var(--accent)}
+.view{display:none}.view.on{display:block}
+.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:var(--s3)}
+.tcard{position:relative;text-align:left;font:inherit;color:inherit;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;min-height:104px;cursor:pointer;display:flex;flex-direction:column;gap:6px}
+.tcard:hover{border-color:var(--line-2)}
+.tcard b{font-size:1.25rem}
+.tcard .amt{margin-top:auto;font-weight:700;color:var(--accent-text);font-variant-numeric:tabular-nums}
+.tcard.s-free{opacity:.8}
+.tcard.s-new{border-color:var(--warn-line);background:linear-gradient(0deg,var(--warn-bg),var(--surface))}
+.tcard.s-call,.tcard.s-bill{border-color:var(--bad-line);background:linear-gradient(0deg,var(--bad-bg),var(--surface))}
+.tcard.s-ready{border-color:var(--ok-line);background:linear-gradient(0deg,var(--ok-bg),var(--surface))}
+.tk{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.tk.new{border-color:var(--warn-line)}.tk.late{border-color:var(--bad-line)}
+.tk .h{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.tk ul{list-style:none;padding:0;display:grid;gap:3px}
+.tk li{display:flex;gap:8px}.tk li b{min-width:2rem;color:var(--accent-text)}
+.tk .note{color:var(--warn);font-size:.86rem}
+.tk .acts .btn{flex:1}
+.kgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:var(--s3);align-items:start}
+.sub{margin:var(--s4) 0 var(--s3);font-size:.95rem;font-weight:700;display:flex;gap:.5em;align-items:center;color:var(--muted)}
+.chips{display:flex;gap:var(--s2);flex-wrap:wrap;margin-bottom:var(--s3)}
+.chip{min-height:40px;padding:0 .95rem;border-radius:99px;border:1px solid var(--line);background:var(--surface);color:var(--muted);font:inherit;font-weight:600;cursor:pointer}
+.chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.payg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--s4);align-items:start}
+.line{display:flex;justify-content:space-between;gap:10px;padding:5px 0}
+.line.t{font-size:1.35rem;font-weight:800;border-top:1px solid var(--line-2);margin-top:6px;padding-top:10px;color:var(--accent-text)}
+.stp{display:inline-flex;align-items:center;gap:6px}.stp output{min-width:2.2rem;text-align:center;font-weight:800;font-size:1.2rem}
+.stp button{width:var(--h);height:var(--h);border-radius:12px;border:1px solid var(--line-2);background:var(--surface-2);color:var(--text);display:grid;place-items:center;cursor:pointer}
+.shares{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.shares span{background:var(--surface-2);border:1px solid var(--line-2);border-radius:10px;padding:.3rem .7rem;font-weight:700;font-variant-numeric:tabular-nums}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0));transform:translateX(-50%) translateY(14px);background:#111;color:#fff;border:1px solid #333;border-radius:99px;padding:.6rem 1.1rem;z-index:90;opacity:0;pointer-events:none;transition:.25s;max-width:92vw;font-weight:600}
+.toast.on{opacity:1;transform:translateX(-50%)}.toast.bad{border-color:var(--bad)}
+.ok-box{border:1px solid var(--ok-line);background:var(--ok-bg);border-radius:14px;padding:var(--s4)}
+@media (max-width:768px){.payg{grid-template-columns:1fr}.tabs button{min-width:0;font-size:.9rem}.tgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style></head>
+<body>
+{% include '_icons.html' %}
+<header class="bar"><div class="bar-in">
+  <div class="brand"><span class="logo"><svg class="i"><use href="#i-store"/></svg></span>
+    <div><b>Floor &middot; Kitchen &middot; Pay</b><small>{{ me.name }} &middot; {{ me.emp_id }}</small></div></div>
+  <div class="bar-actions">
+    <button class="btn btn-onbar" id="snd" aria-label="Sound" title="Alert sound"><svg class="i"><use href="#i-volume"/></svg></button>
+    <a class="btn btn-onbar" href="/kitchen" title="Full-screen kitchen display"><svg class="i"><use href="#i-chef"/></svg>Kitchen screen</a>
+    <a class="btn btn-onbar" href="/"><svg class="i"><use href="#i-calc"/></svg>Billing</a>
+    {% if me.role == 'admin' %}<a class="btn btn-onbar" href="/admin#tables"><svg class="i"><use href="#i-shield"/></svg>Admin</a>{% endif %}
+    <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-onbar"><svg class="i"><use href="#i-logout"/></svg>Logout</button></form>
+  </div>
+</div></header>
+
+<main class="wrap">
+<nav class="tabs" id="tabs" aria-label="Sections">
+  <button data-v="floor" class="on"><svg class="i"><use href="#i-map"/></svg>Floor <span class="n" id="nF" hidden></span></button>
+  <button data-v="kitchen"><svg class="i"><use href="#i-chef"/></svg>Kitchen <span class="n" id="nK" hidden></span></button>
+  <button data-v="pay"><svg class="i"><use href="#i-split"/></svg>Pay</button>
+</nav>
+<section class="view on" id="v-floor"></section>
+<section class="view" id="v-kitchen"></section>
+<section class="view" id="v-pay"></section>
+</main>
+<div class="toast" id="toast" role="status"></div>
+
+<script>{% include '_alarm.js' %}</script>
+<script>
+(function(){
+'use strict';
+var CSRF="{{ csrf }}";
+var $=function(s){return document.querySelector(s)};
+var ic=function(n){return '<svg class="i"><use href="#i-'+n+'"/></svg>'};
+var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
+var CSYM={BDT:'৳',USD:'$',GBP:'£'};
+var S=null,view=location.hash.slice(1)||'floor',sel=null,stn='all',pay={n:1,tip:0,method:null,cust:'',tid:0,gm:''},done=null,ackF=null,knownF={},lastRing=0;
+function money(n){return (CSYM[S&&S.cur]||'')+(Math.round(n*100)/100).toLocaleString(S&&S.cur==='BDT'?'en-IN':'en-US',{minimumFractionDigits:0,maximumFractionDigits:2})}
+function age(s){s=Math.max(0,s|0);var m=Math.floor(s/60);return m<1?'<1m':m<60?m+'m':Math.floor(m/60)+'h '+(m%60)+'m'}
+var tt;function toast(m,bad){var e=$('#toast');e.textContent=m;e.className='toast on'+(bad?' bad':'');clearTimeout(tt);tt=setTimeout(function(){e.className='toast'},2600)}
+function api(url,body){return fetch(url,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':CSRF},body:body===undefined?undefined:JSON.stringify(body)}).then(function(r){if(r.status===401){location='/login';return {__err:'login'}}return r.json().catch(function(){return {}}).then(function(j){if(!r.ok)j.__err=j.error||('HTTP '+r.status);return j})}).catch(function(){return {__err:'network error'}})}
+/* alarm (siren, repeats until someone taps Stop) */
+function items_(){return S?S.calls.map(function(c){return 'c'+c.id}).concat(S.orders.filter(function(o){return o.status==='new'}).map(function(o){return 'o'+o.id})):[]}
+function sndIcon(){$('#snd').innerHTML=ic(Alarm.enabled()?'volume':'volumeoff')}
+Alarm.init({onStop:function(){items_().forEach(function(k){ackF[k]=1})}});
+$('#snd').onclick=function(){Alarm.toggle();sndIcon()};sndIcon();
+function alarmCheck(force){if(!ackF||Alarm.ringing())return;var p=items_().filter(function(k){return !ackF[k]});if(!p.length)return;if(force||Date.now()-lastRing>45000){lastRing=Date.now();var nc=p.filter(function(k){return k[0]==='c'}).length,no=p.filter(function(k){return k[0]==='o'}).length;Alarm.ring((no?'NEW ORDER ('+no+')':'')+(no&&nc?' · ':'')+(nc?'WAITER CALL ('+nc+')':''),10)}}
+setInterval(function(){alarmCheck(false)},5000);
+
+var STL={free:['Free','',''],new:['New order','tag-warn','hand'],cooking:['Cooking','tag-acc','flame'],ready:['Ready to serve','tag-ok','check'],served:['Dining','','utensils'],call:['Waiter called','tag-bad','bell'],bill:['Bill requested','tag-bad','receipt']};
+function items(o,f){return '<ul>'+o.items.filter(function(i){return !f||f==='all'||i.c===f}).map(function(i){return '<li><b>'+i.q+'×</b><span>'+esc(i.n)+'</span></li>'}).join('')+'</ul>'}
+
+/* ---------- floor ---------- */
+function renderFloor(){
+  var h='',news=S.orders.filter(function(o){return o.status==='new'}),ready=S.orders.filter(function(o){return o.status==='ready'}),au=S.auto||{on:false,min:5};
+  h+='<div class="card"><div class="row" style="justify-content:space-between"><div style="min-width:0;flex:1 1 260px"><b>'+ic('clock')+' Auto-send to kitchen</b><div class="mut" style="font-size:.86rem">'+(au.on?'ON: if nobody confirms a new order within '+au.min+' min, it goes to the kitchen by itself.':'OFF: new orders wait here until you press "Send to kitchen".')+'<br>চালু থাকলে '+au.min+' মিনিটে কেউ কনফার্ম না করলে অর্ডার নিজে থেকে কিচেনে যাবে।</div></div><div class="row" style="flex-wrap:nowrap"><select id="autoMin" aria-label="Minutes" style="width:auto">'+[1,2,3,5,10,15].map(function(m){return '<option value="'+m+'"'+(m===au.min?' selected':'')+'>'+m+' min</option>'}).join('')+'</select><button class="btn '+(au.on?'btn-primary':'btn-secondary')+'" id="autoBtn" aria-pressed="'+au.on+'">'+ic('power')+(au.on?'ON':'OFF')+'</button></div></div></div>';
+  if(S.calls.length||news.length||ready.length){
+    h+='<div class="card"><h2>'+ic('bell')+'Needs attention <small>এখনই দেখুন</small></h2><div class="kgrid">';
+    S.calls.forEach(function(c){h+='<div class="tk late"><div class="h"><b>'+ic(c.kind==='bill'?'receipt':'bell')+' '+esc(c.tlabel)+'</b><span class="tag tag-bad">'+(c.kind==='bill'?'Bill requested':'Waiter called')+'</span></div><div class="mut">'+age(c.ago)+' ago</div>'+metaLine(c)+'<div class="acts">'+(c.kind==='bill'?'<button class="btn btn-secondary btn-sm" data-pay="'+c.tid+'">'+ic('split')+'Pay</button>':'')+'<button class="btn btn-primary btn-sm" data-call="'+c.id+'">'+ic('check')+'Done</button></div></div>'});
+    news.forEach(function(o){h+='<div class="tk new"><div class="h"><b>'+ic('hand')+' '+esc(o.tlabel)+' <span class="mut">#'+o.id+'</span></b><span class="tag tag-warn">New &middot; '+age(o.ago)+'</span></div>'+(o.hold?'<div class="tag tag-bad" style="align-self:flex-start">'+ic('alert')+'Empty table: please check and confirm by hand</div>':au.on?'<div class="tag tag-acc cd" data-end="'+(Date.now()+(au.min*60-o.ago)*1000)+'" style="align-self:flex-start">'+ic('clock')+'<span></span></div>':'')+''+items(o)+(o.note?'<div class="note">'+ic('message')+' '+esc(o.note)+'</div>':'')+'<div class="strong">'+money(o.total)+'</div><div class="acts"><button class="btn btn-danger btn-sm" data-st="'+o.id+':cancelled">'+ic('x')+'Reject</button><button class="btn btn-primary btn-sm" data-st="'+o.id+':cooking">'+ic('chef')+'Send to kitchen</button></div></div>'});
+    ready.forEach(function(o){h+='<div class="tk"><div class="h"><b>'+ic('check')+' '+esc(o.tlabel)+' <span class="mut">#'+o.id+'</span></b><span class="tag tag-ok">Ready</span></div>'+items(o)+'<div class="acts"><button class="btn btn-primary btn-sm" data-st="'+o.id+':served">'+ic('utensils')+'Mark served</button></div></div>'});
+    h+='</div></div>'}
+  h+='<div class="card"><h2>'+ic('map')+'Tables <small>টেবিল</small></h2>';
+  if(!S.tables.length)h+='<div class="empty">No tables yet. Admin &rarr; Tables &amp; QR to create them.<br>কোনো টেবিল নেই — অ্যাডমিন প্যানেলে টেবিল বানান।</div>';
+  else h+='<div class="tgrid">'+S.tables.map(function(t){var s=STL[t.status]||STL.free;return '<button class="tcard s-'+t.status+'" data-pay="'+t.id+'"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><b>'+esc(t.label)+'</b><span class="mut sm">'+ic('users')+' '+t.seats+'</span></div><span class="tag '+s[1]+'">'+(s[2]?ic(s[2]):'')+s[0]+'</span><span class="amt">'+(t.due?money(t.due):'&nbsp;')+'</span></button>'}).join('')+'</div>';
+  h+='</div>';
+  $('#v-floor').innerHTML=h;
+}
+/* ---------- kitchen ---------- */
+function renderKitchen(){
+  var cook=S.orders.filter(function(o){return o.status==='cooking'}),rd=S.orders.filter(function(o){return o.status==='ready'});
+  var cats=[];cook.concat(rd).forEach(function(o){o.items.forEach(function(i){if(i.c&&cats.indexOf(i.c)<0)cats.push(i.c)})});
+  if(stn!=='all'&&cats.indexOf(stn)<0)stn='all';
+  var f=function(o){return stn==='all'||o.items.some(function(i){return i.c===stn})};
+  var h='<div class="chips">'+['all'].concat(cats).map(function(c){return '<button class="chip'+(c===stn?' on':'')+'" data-stn="'+esc(c)+'">'+(c==='all'?'All stations':esc(c))+'</button>'}).join('')+'</div>';
+  h+='<div class="sub">'+ic('flame')+'Cooking <span class="tag">'+cook.filter(f).length+'</span></div>';
+  var cl=cook.filter(f);
+  h+=cl.length?'<div class="kgrid">'+cl.map(function(o){var late=o.ago>1200;return '<div class="tk'+(late?' late':'')+'"><div class="h"><b>'+esc(o.tlabel)+' <span class="mut">#'+o.id+'</span></b><span class="tag '+(late?'tag-bad':o.ago>600?'tag-warn':'')+'">'+ic('clock')+age(o.ago)+'</span></div>'+items(o,stn)+(o.note?'<div class="note">'+ic('message')+' '+esc(o.note)+'</div>':'')+'<div class="acts"><button class="btn btn-primary" data-st="'+o.id+':ready">'+ic('check')+'Ready</button></div></div>'}).join('')+'</div>':'<div class="empty">No orders cooking.<br>রান্নার জন্য কোনো অর্ডার নেই।</div>';
+  var rl=rd.filter(f);
+  if(rl.length)h+='<div class="sub">'+ic('check')+'Ready to serve <span class="tag tag-ok">'+rl.length+'</span></div><div class="kgrid">'+rl.map(function(o){return '<div class="tk"><div class="h"><b>'+esc(o.tlabel)+' <span class="mut">#'+o.id+'</span></b><span class="tag tag-ok">Ready</span></div>'+items(o,stn)+'</div>'}).join('')+'</div>';
+  $('#v-kitchen').innerHTML=h;
+}
+function metaLine(c){var m=c.meta;if(!m)return '';var w=[m.name,m.phone].filter(Boolean).join(' · ');return '<div class="mut sm">'+ic('users')+' '+m.split+' &middot; Tip '+m.tip_pct+'%'+(w?'<br>'+esc(w):'')+'</div>'}
+function guestMeta(tid){var m=null;S.calls.forEach(function(c){if(c.tid===tid&&c.kind==='bill'&&c.meta)m=c.meta});return m}
+/* ---------- pay ---------- */
+function renderPay(){
+  var h='<div class="chips">'+S.tables.map(function(t){return '<button class="chip'+(t.id===sel?' on':'')+'" data-pay="'+t.id+'">'+esc(t.label)+(t.due?' &middot; '+money(t.due):'')+'</button>'}).join('')+'</div>';
+  if(done){h+='<div class="ok-box"><h2 style="margin:0 0 8px">'+ic('checkc')+'Bill #'+done.no+' saved</h2><div class="line"><span>Bill total</span><b>'+money(done.total)+'</b></div>'+(done.tip?'<div class="line"><span>Tip</span><b>'+money(done.tip)+'</b></div>':'')+'<div class="line t"><span>Collected</span><span>'+money(done.grand)+'</span></div>'+(done.shares.length>1?'<div class="mut">Each person:</div><div class="shares">'+done.shares.map(function(x,i){return '<span>'+(i+1)+': '+money(x)+'</span>'}).join('')+'</div>':'')+'<div class="row" style="margin-top:14px"><a class="btn btn-secondary" href="/">'+ic('receipt')+'Open reports</a><button class="btn btn-primary" id="doneOk">OK</button></div><div class="hint" style="margin-top:10px">Bill appears in Billing &rarr; Reports (হিসাব).</div></div>';$('#v-pay').innerHTML=h;return}
+  var t=S.tables.filter(function(x){return x.id===sel})[0];
+  if(!t){h+='<div class="empty">Pick a table above.<br>উপরে একটি টেবিল বেছে নিন।</div>';$('#v-pay').innerHTML=h;return}
+  var gm=guestMeta(t.id),gk=gm?JSON.stringify(gm):'';
+  if(pay.tid!==t.id){pay.tid=t.id;pay.gm='';pay.cust='';pay.n=1;pay.tip=0}
+  if(gm&&pay.gm!==gk){pay.gm=gk;pay.n=gm.split||1;pay.tip=gm.tip_pct||0;pay.cust=[gm.name,gm.phone].filter(Boolean).join(' · ')}
+  var os=S.orders.filter(function(o){return o.tid===t.id}),hasNew=os.some(function(o){return o.status==='new'}),real=os.filter(function(o){return o.status!=='new'});
+  var agg={};real.forEach(function(o){o.items.forEach(function(i){var a=agg[i.id]=agg[i.id]||{n:i.n,p:i.p,q:0};a.q+=i.q})});
+  var list=Object.keys(agg).map(function(k){return agg[k]}),sub=list.reduce(function(s,i){return s+i.p*i.q},0),sp=+S.settings.svc||0,vp=+S.settings.vat||0,svc=sub*sp/100,vat=(sub+svc)*vp/100,total=Math.round((sub+svc+vat)*100)/100,tip=Math.round(sub*pay.tip)/100,grand=Math.round((total+tip)*100)/100;
+  if(S.methods.indexOf(pay.method)<0)pay.method=S.methods[0];
+  var cents=Math.round(grand*100),base=Math.floor(cents/pay.n),rem=cents-base*pay.n,sh=[];for(var i=0;i<pay.n;i++)sh.push((base+(i<rem?1:0))/100);
+  h+='<div class="payg"><div class="card"><h2>'+ic('receipt')+esc(t.label)+' <small>Bill</small></h2>';
+  if(!os.length)h+='<div class="empty">Nothing to pay on this table.<br>এই টেবিলে কোনো অর্ডার নেই।</div>';
+  else{
+    if(hasNew)h+='<div class="alert alert-err">'+ic('alert')+'<span>New orders are waiting. Send them to the kitchen or reject them first.</span></div>';
+    h+=list.map(function(i){return '<div class="line"><span>'+i.q+' × '+esc(i.n)+'</span><span>'+money(i.p*i.q)+'</span></div>'}).join('')+'<div class="line" style="border-top:1px solid var(--line-2);margin-top:6px"><span class="mut">Subtotal</span><span>'+money(sub)+'</span></div>'+(svc?'<div class="line"><span class="mut">Service ('+sp+'%)</span><span>'+money(svc)+'</span></div>':'')+(vat?'<div class="line"><span class="mut">VAT ('+vp+'%)</span><span>'+money(vat)+'</span></div>':'')+(tip?'<div class="line"><span class="mut">Tip ('+pay.tip+'%)</span><span>'+money(tip)+'</span></div>':'')+'<div class="line t"><span>Total</span><span>'+money(grand)+'</span></div>'}
+  h+='</div><div class="card"><h2>'+ic('split')+'Split &amp; pay</h2><div class="lbl">People <span class="mut">(জন)</span></div><div class="stp"><button data-n="-1" aria-label="−">'+ic('minus')+'</button><output>'+pay.n+'</output><button data-n="1" aria-label="+">'+ic('plus')+'</button></div>'+
+   (pay.n>1?'<div class="shares">'+sh.map(function(x,i){return '<span>'+(i+1)+': '+money(x)+'</span>'}).join('')+'</div>':'')+
+   '<div class="lbl" style="margin-top:16px">Tip</div><div class="chips">'+[0,5,10,15].map(function(p){return '<button class="chip'+(pay.tip===p?' on':'')+'" data-tip="'+p+'">'+p+'%</button>'}).join('')+'</div>'+
+   '<div class="lbl" style="margin-top:16px">Customer name / phone <span class="mut">(optional)</span></div><input id="payCust" maxlength="80" value="'+esc(pay.cust)+'" placeholder="Name or phone" style="width:100%;min-height:44px;padding:.6rem .8rem;border-radius:10px;border:1px solid var(--line);font-size:16px">'+(gm?'<div class="hint" style="margin:6px 0 0">'+ic('checkc')+' Guest chose: '+gm.split+' people, tip '+gm.tip_pct+'%</div>':'')+'<div class="lbl" style="margin-top:12px">Payment method <span class="mut">(পেমেন্ট)</span></div><div class="chips">'+S.methods.map(function(m){return '<button class="chip'+(pay.method===m?' on':'')+'" data-m="'+m+'">'+({cash:'Cash',bkash:'bKash',nagad:'Nagad',card:'Card',wallet:'Wallet'}[m]||m)+'</button>'}).join('')+'</div>'+
+   '<button class="btn btn-primary btn-block" id="payGo" style="margin-top:8px" '+(!real.length||hasNew?'disabled':'')+'>'+ic('checkc')+'Mark paid &amp; save bill</button><div class="hint" style="margin:10px 0 0">Tip is recorded separately and is not counted as sales.</div></div></div>';
+  $('#v-pay').innerHTML=h;
+}
+/* ---------- shell ---------- */
+function render(){
+  if(!S)return;
+  var cnt=S.calls.length+S.orders.filter(function(o){return o.status==='new'||o.status==='ready'}).length,k=S.orders.filter(function(o){return o.status==='cooking'}).length;
+  $('#nF').hidden=!cnt;$('#nF').textContent=cnt;$('#nK').hidden=!k;$('#nK').textContent=k;
+  var fresh=S.calls.length+S.orders.filter(function(o){return o.status==='new'}).length;
+  var first=ackF===null;if(first)ackF={};var isNew=false;items_().forEach(function(k){if(!knownF[k]){knownF[k]=1;if(first)ackF[k]=1;else isNew=true}});if(isNew)alarmCheck(true);
+  if(view==='floor')renderFloor();else if(view==='kitchen')renderKitchen();else renderPay();
+}
+function go(v){view=v;history.replaceState(null,'','#'+v);Array.prototype.forEach.call(document.querySelectorAll('.view'),function(x){x.classList.toggle('on',x.id==='v-'+v)});Array.prototype.forEach.call(document.querySelectorAll('#tabs button'),function(b){b.classList.toggle('on',b.dataset.v===v)});render();window.scrollTo(0,0)}
+var last='';
+document.addEventListener('input',function(e){if(e.target.id==='payCust')pay.cust=e.target.value});
+function poll(){api('/api/floor/state').then(function(j){if(j.__err){return}var s=JSON.stringify(j,function(k,v){return (k==='ago'||k==='uago')?Math.floor(v/60):v});if(s===last)return;last=s;S=j;render()})}
+document.addEventListener('click',function(e){
+  var b=e.target.closest('button,a');if(!b)return;
+  if(b.closest('#tabs')&&b.dataset.v){go(b.dataset.v);return}
+  if(b.dataset.st){var p=b.dataset.st.split(':');b.disabled=true;api('/api/floor/order/'+p[0]+'/status',{status:p[1]}).then(function(r){if(r.__err)toast(r.__err,true);last='';poll()})}
+  else if(b.dataset.call){b.disabled=true;api('/api/floor/call/'+b.dataset.call+'/done',{}).then(function(){last='';poll()})}
+  else if(b.dataset.pay){sel=+b.dataset.pay;done=null;go('pay')}
+  else if(b.dataset.stn){stn=b.dataset.stn;renderKitchen()}
+  else if(b.dataset.n){pay.n=Math.max(1,Math.min(30,pay.n+ +b.dataset.n));renderPay()}
+  else if(b.dataset.tip!=null){pay.tip=+b.dataset.tip;renderPay()}
+  else if(b.dataset.m){pay.method=b.dataset.m;renderPay()}
+  else if(b.id==='autoBtn'){b.disabled=true;api('/api/floor/auto',{on:!S.auto.on,min:+$('#autoMin').value}).then(function(r){if(r.__err)toast(r.__err,true);last='';poll()})}
+  else if(b.id==='doneOk'){done=null;sel=null;renderPay()}
+  else if(b.id==='payGo'){b.disabled=true;b.classList.add('is-loading');api('/api/floor/pay',{tid:sel,split:pay.n,tip_pct:pay.tip,method:pay.method,cust:pay.cust}).then(function(r){if(r.__err){toast(r.__err,true);b.disabled=false;b.classList.remove('is-loading');return}done=r;pay.n=1;pay.tip=0;pay.cust='';pay.tid=0;last='';poll();renderPay()})}
+});
+document.addEventListener('change',function(e){if(e.target.id==='autoMin')api('/api/floor/auto',{on:S.auto.on,min:+e.target.value}).then(function(){last='';poll()})});
+function tick(){Array.prototype.forEach.call(document.querySelectorAll('.cd'),function(e){var l=Math.max(0,Math.round((+e.dataset.end-Date.now())/1000));e.lastChild.textContent=' Auto-send in '+Math.floor(l/60)+':'+('0'+(l%60)).slice(-2)})}
+setInterval(tick,1000);var _r=render;render=function(){_r();tick()};
+go(['floor','kitchen','pay'].indexOf(view)<0?'floor':view);
+poll();setInterval(function(){if(!document.hidden)poll()},4000);
+document.addEventListener('visibilitychange',function(){if(!document.hidden)poll()});
+})();
+</script>
+</body></html>

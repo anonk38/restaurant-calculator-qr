@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="bn"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#14100d"><meta name="color-scheme" content="dark">
+<meta name="robots" content="noindex">
+<title>First-time setup — Restaurant Calculator</title>
+<style>{% include '_ui.css' %}
+.steps{padding-left:1.2rem;line-height:1.7}.steps code,.k{background:var(--surface-2);padding:.1rem .4rem;border-radius:6px;font-size:.9em}</style></head>
+<body>
+{% include '_icons.html' %}
+<main class="center">
+  <form class="box" method="post" autocomplete="off">
+    <div class="brand"><span class="logo"><svg class="i i-lg"><use href="#i-shield"/></svg></span>
+      <div><h1>প্রথম সেটআপ / First-time setup</h1><p class="sub">প্রথম অ্যাডমিন তৈরি করুন — এটা একবারই হবে</p></div></div>
+    {% if err %}<div class="alert alert-err" role="alert"><svg class="i"><use href="#i-alert"/></svg><span>{{ err }}</span></div>{% endif %}
+
+    {% if not has_key %}
+    <div class="alert" role="status"><span>নিরাপত্তার জন্য আগে একটা গোপন "সেটআপ কী" ঠিক করতে হবে, যাতে অন্য কেউ আপনার সাইটের অ্যাডমিন হয়ে যেতে না পারে।<br>For safety, first set a secret <b>setup key</b> so nobody else can claim your site.</span></div>
+    <ol class="steps">
+      <li>PythonAnywhere → <b>Files</b> → আপনার প্রজেক্ট ফোল্ডার খুলুন / open your project folder.</li>
+      <li>নতুন ফাইল বানান / New file: <span class="k">setup_key.txt</span></li>
+      <li>ভেতরে একটা গোপন শব্দ লিখুন (কমপক্ষে ৮ অক্ষর) এবং সেভ করুন / write a secret word (8+ chars) and save.</li>
+      <li><b>Web</b> → <b>Reload</b>, তারপর এই পেজ রিফ্রেশ করুন / then refresh this page.</li>
+    </ol>
+    <p class="sub">অন্য হোস্টিংয়ে চাইলে <span class="k">SETUP_KEY</span> environment variable ব্যবহার করুন। / On other hosts you can use the <span class="k">SETUP_KEY</span> environment variable.</p>
+    {% else %}
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="field"><label for="key">সেটআপ কী / Setup key</label><input id="key" name="key" type="password" required autocomplete="off"></div>
+    <div class="field"><label for="emp_id">অ্যাডমিন আইডি / Admin ID</label><input id="emp_id" name="emp_id" placeholder="যেমন: ADMIN-001" required autocomplete="off"></div>
+    <div class="field"><label for="name">নাম / Name</label><input id="name" name="name" placeholder="Admin" autocomplete="off"></div>
+    <div class="field"><label for="password">পাসওয়ার্ড (কমপক্ষে ১০ অক্ষর) / Password (10+ chars)</label><input id="password" name="password" type="password" required minlength="10" autocomplete="new-password"></div>
+    <div class="field"><label for="password2">আবার পাসওয়ার্ড / Repeat password</label><input id="password2" name="password2" type="password" required minlength="10" autocomplete="new-password"></div>
+    <button type="submit" class="btn btn-primary btn-block"><svg class="i"><use href="#i-login"/></svg>অ্যাডমিন তৈরি করুন / Create admin</button>
+    {% endif %}
+  </form>
+</main></body></html>

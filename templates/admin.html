@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="bn"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#c9460a"><meta name="color-scheme" content="dark">
+<title>Admin Panel — Restaurant Calculator</title>
+<style>{% include '_ui.css' %}</style></head>
+<body>
+{% include '_icons.html' %}
+{% macro evcls(e) %}{% if 'fail' in e %}tag-bad{% elif e == 'login' %}tag-ok{% elif e == 'logout' %}{% elif e == 'backup_imported' or 'delete' in e or 'disable' in e %}tag-warn{% else %}tag-acc{% endif %}{% endmacro %}
+{% set F = fx() %}
+{% macro money(cur, v) %}{{ cur }} {{ "{:,.2f}".format(v or 0) }}{% endmacro %}
+
+<header class="bar"><div class="bar-in">
+  <div class="brand"><span class="logo"><svg class="i"><use href="#i-utensils"/></svg></span>
+    <div><b>Admin Panel</b><small>{{ me.name }} &middot; ID <b style="display:inline">{{ me.emp_id }}</b></small></div></div>
+  <div class="bar-actions">
+    <a class="btn btn-onbar" href="/floor"><svg class="i"><use href="#i-store"/></svg>Floor</a>
+    <a class="btn btn-onbar" href="/"><svg class="i"><use href="#i-calc"/></svg>Calculator</a>
+    <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="btn btn-onbar"><svg class="i"><use href="#i-logout"/></svg>Logout</button></form>
+  </div>
+</div></header>
+
+<main class="wrap">
+{% if msg %}
+  {% set bad = msg.startswith(('Invalid','Not allowed','That ID','Password min','No file','Failed','ID cannot')) %}
+  <div class="alert {{ 'alert-err' if bad else 'alert-ok' }}" role="{{ 'alert' if bad else 'status' }}">
+    <svg class="i"><use href="#{{ 'i-alert' if bad else 'i-checkc' }}"/></svg><span>{{ msg }}</span></div>
+{% endif %}
+
+<nav class="snav" aria-label="Sections">
+  <a href="#backup"><svg class="i"><use href="#i-db"/></svg>Backup</a>
+  <a href="#users"><svg class="i"><use href="#i-users"/></svg>Users</a>
+  <a href="#new-user"><svg class="i"><use href="#i-userplus"/></svg>New user</a>
+  <a href="#tables"><svg class="i"><use href="#i-qr"/></svg>Tables &amp; QR</a>
+  <a href="#guest"><svg class="i"><use href="#i-gift"/></svg>Guest zone</a>
+  <a href="/admin/customers"><svg class="i"><use href="#i-users"/></svg>Customers</a>
+  <a href="#reviews"><svg class="i"><use href="#i-star"/></svg>Reviews</a>
+  <a href="#sales"><svg class="i"><use href="#i-chart"/></svg>Sales</a>
+  <a href="#bills"><svg class="i"><use href="#i-receipt"/></svg>Bills</a>
+  <a href="#activity"><svg class="i"><use href="#i-activity"/></svg>Activity</a>
+</nav>
+
+<section class="kpis" aria-label="Summary">
+  <div class="kpi"><small><svg class="i"><use href="#i-users"/></svg>Users</small><b>{{ users|length }}</b></div>
+  <div class="kpi"><small><svg class="i"><use href="#i-checkc"/></svg>Active</small><b>{{ users|selectattr('active')|list|length }}</b></div>
+  <div class="kpi"><small><svg class="i"><use href="#i-receipt"/></svg>Bills</small><b>{{ summ|sum(attribute='n') }}</b></div>
+</section>
+
+<section class="card" id="backup">
+  <h2><svg class="i"><use href="#i-db"/></svg>ডেটাবেজ ব্যাকআপ ও রিস্টোর <small>Backup &amp; Restore</small></h2>
+  <div class="split">
+    <div class="panel">
+      <h3>Download backup</h3>
+      <p>পুরো ডেটাবেজ (.db) ডাউনলোড করে নিরাপদ জায়গায় রাখুন।</p>
+      <a href="/admin/backup/download" class="btn btn-primary"><svg class="i"><use href="#i-download"/></svg>Download Backup (.db)</a>
+    </div>
+    <div class="panel">
+      <h3>Restore from backup</h3>
+      <p>ব্যাকআপ ইমপোর্ট করলে বর্তমান ডেটা মুছে গিয়ে ব্যাকআপের ডেটা বসবে।</p>
+      <form method="post" action="/admin/backup/import" enctype="multipart/form-data" class="stack"
+            data-confirm="সতর্কতা: বর্তমান ডেটাবেজ পুরোপুরি মুছে গিয়ে ব্যাকআপ ফাইলের ডেটা বসে যাবে। আপনি কি নিশ্চিত?" data-title="Restore backup?" data-yes="Yes, restore">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <label class="filebox"><input type="file" name="file" accept=".db,.sqlite" required id="bkFile">
+          <span class="btn btn-secondary"><svg class="i"><use href="#i-upload"/></svg>Choose file</span>
+          <span class="fname" id="bkName">No file selected</span></label>
+        <div><button class="btn btn-danger" id="bkImport" disabled><svg class="i"><use href="#i-upload"/></svg>Import Backup</button></div>
+      </form>
+    </div>
+  </div>
+</section>
+
+<section class="card" id="users">
+  <h2><svg class="i"><use href="#i-users"/></svg>ব্যবহারকারী ও আইডি <small>Users &amp; IDs</small></h2>
+  <div class="tw"><table class="rt rt-users">
+    <thead><tr><th>ID (লগইন)</th><th>নাম</th><th>Role</th><th>ম্যানেজার (ID)</th><th>Last login</th><th>Status</th><th>Actions</th></tr></thead>
+    <tbody>
+    {% for u in users %}
+    <tr class="{{ '' if u.active else 'off' }}">
+      <td data-l="ID (লগইন)"><span class="strong">{{ u.emp_id }}</span></td>
+      <td data-l="নাম">{{ u.name }}</td>
+      <td data-l="Role"><span class="tag {{ 'tag-acc' if u.role == 'admin' else ('tag-warn' if u.role == 'manager' else '') }}">{{ u.role }}</span></td>
+      <td data-l="ম্যানেজার (ID)">{% if u.mname %}{{ u.mname }} ({{ u.memp }}){% else %}<span class="mut">&mdash;</span>{% endif %}</td>
+      <td data-l="Last login">{% if u.last_login %}<time data-u="{{ u.last_login }}">{{ u.last_login }}</time>{% else %}<span class="mut">&mdash;</span>{% endif %}</td>
+      <td data-l="Status"><span class="tag {{ 'tag-ok' if u.active else '' }}"><span class="dot {{ '' if u.active else 'off' }}"></span>{{ 'Active' if u.active else 'Disabled' }}</span></td>
+      <td class="acts-cell"><div class="acts">
+        <details class="manage"><summary class="btn btn-secondary btn-sm"><svg class="i"><use href="#i-pencil"/></svg>Manage<svg class="i i-chev" style="transition:transform .15s"><use href="#i-chev"/></svg></summary>
+          <div class="manage-panel">
+            <form class="inline-form" method="post" action="/admin/users/{{ u.id }}/emp_id"><input type="hidden" name="csrf" value="{{ csrf }}">
+              <div class="field"><label for="nid-{{ u.id }}">New login ID</label><input id="nid-{{ u.id }}" name="emp_id" type="text" placeholder="{{ u.emp_id }}" maxlength="30" required autocomplete="off"></div>
+              <button class="btn btn-secondary"><svg class="i"><use href="#i-id"/></svg>Set ID</button></form>
+            <form class="inline-form" method="post" action="/admin/users/{{ u.id }}/password"><input type="hidden" name="csrf" value="{{ csrf }}">
+              <div class="field"><label for="npw-{{ u.id }}">New password (min 8)</label><input id="npw-{{ u.id }}" name="password" type="password" placeholder="New password" minlength="8" required autocomplete="new-password"></div>
+              <button class="btn btn-secondary"><svg class="i"><use href="#i-key"/></svg>Reset</button></form>
+          </div></details>
+        {% if u.role != 'admin' %}
+        <form method="post" action="/admin/users/{{ u.id }}/toggle"><input type="hidden" name="csrf" value="{{ csrf }}">
+          <button class="btn btn-secondary btn-sm"><svg class="i"><use href="#i-power"/></svg>{{ 'Disable' if u.active else 'Enable' }}</button></form>
+        <form method="post" action="/admin/users/{{ u.id }}/delete" data-confirm="'{{ u.emp_id }}' ইউজারটি মুছে ফেলবেন? এটা আর ফেরানো যাবে না। / Delete {{ u.emp_id }}? This cannot be undone." data-title="Delete user?" data-yes="Yes, delete"><input type="hidden" name="csrf" value="{{ csrf }}">
+          <button class="btn btn-danger btn-sm"><svg class="i"><use href="#i-trash"/></svg>Delete</button></form>
+        {% else %}
+        <button class="btn btn-secondary btn-sm" disabled title="Admin accounts are protected"><svg class="i"><use href="#i-lock"/></svg>Disable</button>
+        <button class="btn btn-danger btn-sm" disabled title="Admin accounts are protected"><svg class="i"><use href="#i-lock"/></svg>Delete</button>
+        {% endif %}
+      </div></td>
+    </tr>
+    {% endfor %}
+    </tbody></table></div>
+</section>
+
+<section class="card" id="new-user">
+  <h2><svg class="i"><use href="#i-userplus"/></svg>নতুন ইউজার <small>New user</small></h2>
+  <form method="post" action="/admin/users/create" class="grid-form" autocomplete="off"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="field"><label for="n-name">নাম</label><input id="n-name" name="name" required></div>
+    <div class="field"><label for="n-id">ID (ফাঁকা = অটো)</label><input id="n-id" name="emp_id" placeholder="EMP-001" maxlength="30"></div>
+    <div class="field"><label for="n-role">Role</label><select id="n-role" name="role"><option value="employee">employee</option><option value="manager">manager</option><option value="admin">admin (পুরো নিয়ন্ত্রণ)</option><option value="kitchen">kitchen (শুধু কিচেন স্ক্রিন)</option></select></div>
+    <div class="field"><label for="n-mgr">ম্যানেজার (employee-এর জন্য)</label><select id="n-mgr" name="manager_id"><option value="">&mdash;</option>{% for u in users if u.role == 'manager' %}<option value="{{ u.id }}">{{ u.name }} ({{ u.emp_id }})</option>{% endfor %}</select></div>
+    <div class="field"><label for="n-pw">Password (min 8)</label><input id="n-pw" name="password" type="password" minlength="8" required autocomplete="new-password"></div>
+    <div><button class="btn btn-primary btn-block"><svg class="i"><use href="#i-userplus"/></svg>Create user</button></div>
+  </form>
+</section>
+
+<section class="card" id="tables">
+  <h2><svg class="i"><use href="#i-qr"/></svg>টেবিল ও QR মেনু <small>Tables &amp; QR menu</small></h2>
+  <p class="hint">প্রতিটা টেবিলের নিজস্ব QR কোড থাকে। গেস্ট স্ক্যান করলে ওই টেবিলের মেনু খোলে, সেখান থেকে অর্ডার, ওয়েটার কল ও রিভিউ দিতে পারে। অর্ডার স্টাফ <a href="/floor" style="color:var(--accent-text)">Floor</a> পেজে কনফার্ম করলে কিচেনে যায়।</p>
+  <form method="post" action="/admin/tables/create" class="grid-form" style="margin-bottom:var(--s4)"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="field"><label for="t-pre">Prefix</label><input id="t-pre" name="prefix" value="T" maxlength="8"></div>
+    <div class="field"><label for="t-cnt">কয়টা টেবিল</label><input id="t-cnt" name="count" type="number" min="1" max="60" value="6"></div>
+    <div class="field"><label for="t-seat">Seats</label><input id="t-seat" name="seats" type="number" min="1" max="50" value="4"></div>
+    <div><button class="btn btn-primary btn-block"><svg class="i"><use href="#i-plus"/></svg>Add tables</button></div>
+  </form>
+  {% if F.tables %}<div class="row" style="margin-bottom:var(--s3)"><a class="btn btn-secondary" href="/admin/tables/qr" target="_blank" rel="noopener"><svg class="i"><use href="#i-printer"/></svg>Print all QR codes</a></div>{% endif %}
+  <div class="tw"><table class="rt">
+    <thead><tr><th>Table</th><th>Seats</th><th>Open orders</th><th>Status</th><th>QR / Actions</th></tr></thead>
+    <tbody>
+    {% for t in F.tables %}
+    <tr class="{{ '' if t.active else 'off' }}">
+      <td data-l="Table"><span class="strong">{{ t.label }}</span></td>
+      <td data-l="Seats">{{ t.seats }}</td>
+      <td data-l="Open orders">{{ t.open_n }}</td>
+      <td data-l="Status"><span class="tag {{ 'tag-ok' if t.active else '' }}"><span class="dot {{ '' if t.active else 'off' }}"></span>{{ 'Active' if t.active else 'Disabled' }}</span></td>
+      <td class="acts-cell"><div class="acts">
+        <details class="manage"><summary class="btn btn-secondary btn-sm"><svg class="i"><use href="#i-qr"/></svg>QR &amp; edit<svg class="i i-chev" style="transition:transform .15s"><use href="#i-chev"/></svg></summary>
+          <div class="manage-panel" style="min-width:min(300px,100%)">
+            <div class="qrbox" data-token="{{ t.token }}" data-label="{{ t.label }}"></div>
+            <div class="field"><label>Link</label><input type="text" readonly class="qrurl" value=""></div>
+            <form class="inline-form" method="post" action="/admin/tables/{{ t.id }}/rename"><input type="hidden" name="csrf" value="{{ csrf }}">
+              <div class="field"><label for="tl-{{ t.id }}">Name</label><input id="tl-{{ t.id }}" name="label" value="{{ t.label }}" maxlength="20" required></div>
+              <div class="field" style="max-width:90px"><label for="ts-{{ t.id }}">Seats</label><input id="ts-{{ t.id }}" name="seats" type="number" min="1" max="50" value="{{ t.seats }}"></div>
+              <button class="btn btn-secondary"><svg class="i"><use href="#i-pencil"/></svg>Save</button></form>
+            <form method="post" action="/admin/tables/{{ t.id }}/rotate" data-confirm="নতুন QR লিংক তৈরি হবে। পুরোনো ছাপানো QR আর কাজ করবে না। / Old printed QR will stop working." data-title="Make a new QR?" data-yes="Yes, new QR"><input type="hidden" name="csrf" value="{{ csrf }}">
+              <button class="btn btn-secondary btn-sm"><svg class="i"><use href="#i-refresh"/></svg>New QR link</button></form>
+          </div></details>
+        <form method="post" action="/admin/tables/{{ t.id }}/toggle"><input type="hidden" name="csrf" value="{{ csrf }}">
+          <button class="btn btn-secondary btn-sm"><svg class="i"><use href="#i-power"/></svg>{{ 'Disable' if t.active else 'Enable' }}</button></form>
+        <form method="post" action="/admin/tables/{{ t.id }}/delete" data-confirm="'{{ t.label }}' টেবিল ও তার অর্ডার মুছে যাবে। / Delete table {{ t.label }} and its orders?" data-title="Delete table?" data-yes="Yes, delete"><input type="hidden" name="csrf" value="{{ csrf }}">
+          <button class="btn btn-danger btn-sm"><svg class="i"><use href="#i-trash"/></svg>Delete</button></form>
+      </div></td>
+    </tr>
+    {% else %}<tr><td class="empty" colspan="5">No tables yet. Add some above.</td></tr>{% endfor %}
+    </tbody></table></div>
+</section>
+
+<section class="card" id="guest">
+  <h2><svg class="i"><use href="#i-gift"/></svg>গেস্ট জোন <small>Wi-Fi, rewards &amp; games</small></h2>
+  <form method="post" action="/admin/guest/save" class="grid-form" autocomplete="off"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="field"><label for="g-wn">Wi-Fi name</label><input id="g-wn" name="wifi_name" value="{{ F.g.wifi_name }}" maxlength="120"></div>
+    <div class="field"><label for="g-wp">Wi-Fi password</label><input id="g-wp" name="wifi_pass" value="{{ F.g.wifi_pass }}" maxlength="120" autocomplete="off"></div>
+    <div class="field"><label for="g-wl">Welcome text</label><input id="g-wl" name="welcome" value="{{ F.g.welcome }}" maxlength="120"></div>
+    <div class="field"><label for="g-rw">Reward (e.g. Free dessert)</label><input id="g-rw" name="reward" value="{{ F.g.reward }}" maxlength="120"></div>
+    <div class="field"><label for="g-gl">Points needed</label><input id="g-gl" name="goal" type="number" min="1" value="{{ F.g.goal }}"></div>
+    <div class="field"><label for="g-po">Points per order</label><input id="g-po" name="pts_order" type="number" min="0" value="{{ F.g.pts_order }}"></div>
+    <div class="field"><label for="g-pr">Points per review</label><input id="g-pr" name="pts_review" type="number" min="0" value="{{ F.g.pts_review }}"></div>
+    <div class="field"><label for="g-pw">Points per game win</label><input id="g-pw" name="pts_win" type="number" min="0" value="{{ F.g.pts_win }}"></div>
+    <div class="field"><label style="display:flex;gap:.6em;align-items:center;margin:0;min-height:var(--h)"><input type="checkbox" name="games" value="1" style="width:auto;min-height:0" {{ 'checked' if F.g.games }}> Show the game</label></div>
+    <div><button class="btn btn-primary btn-block"><svg class="i"><use href="#i-check"/></svg>Save</button></div>
+  </form>
+  <p class="hint" style="margin:var(--s3) 0 0">রিওয়ার্ড পয়েন্ট গেস্টের নিজের ফোনে জমা থাকে। রিওয়ার্ড দেওয়ার আগে স্টাফ ফোনের স্ক্রিন দেখে নেবেন।</p>
+</section>
+
+<section class="card" id="reviews">
+  <h2><svg class="i"><use href="#i-star"/></svg>রিভিউ <small>Guest reviews</small></h2>
+  <div class="kpis"><div class="kpi"><small><svg class="i"><use href="#i-star"/></svg>Average</small><b>{{ F.rev_avg }} / 5</b></div><div class="kpi"><small><svg class="i"><use href="#i-message"/></svg>Reviews</small><b>{{ F.rev_n }}</b></div>
+    <div class="kpi"><small><svg class="i"><use href="#i-cash"/></svg>Tips</small><b style="font-size:1.1rem">{% for p in F.pay %}{{ money(p.cur, p.tip) }}{% if not loop.last %}<br>{% endif %}{% else %}&mdash;{% endfor %}</b></div></div>
+  <div class="tw"><table class="rt">
+    <thead><tr><th>Time</th><th>Table</th><th>Rating</th><th>Comment</th></tr></thead>
+    <tbody>
+    {% for r in F.reviews %}<tr><td data-l="Time"><time data-u="{{ r.created_at }}">{{ r.created_at }}</time></td><td data-l="Table">{{ r.tlabel or '—' }}</td>
+      <td data-l="Rating"><span class="tag tag-warn">{{ '★' * r.rating }}{{ '☆' * (5 - r.rating) }}</span></td><td data-l="Comment" class="wide">{{ r.comment or '—' }}</td></tr>
+    {% else %}<tr><td class="empty" colspan="4">No reviews yet</td></tr>{% endfor %}
+    </tbody></table></div>
+</section>
+
+<section class="card" id="sales">
+  <h2><svg class="i"><use href="#i-chart"/></svg>কে কত বিল করেছে <small>Sales by user</small></h2>
+  <div class="tw"><table class="rt">
+    <thead><tr><th>User</th><th class="num">Bills</th><th class="num">Total</th></tr></thead>
+    <tbody>
+    {% for s in summ %}<tr><td data-l="User" class="wide">{{ s.user_label }}</td><td data-l="Bills" class="num">{{ s.n }}</td><td data-l="Total" class="num strong">{{ money(s.cur, s.s) }}</td></tr>
+    {% else %}<tr><td class="empty" colspan="3">No bills yet</td></tr>{% endfor %}
+    </tbody></table></div>
+</section>
+
+<section class="card" id="bills">
+  <h2><svg class="i"><use href="#i-receipt"/></svg>বিল তালিকা <small>Bills</small></h2>
+  <form method="get" action="/admin#bills" class="grid-form" style="margin-bottom:var(--s4)">
+    <div class="field"><label for="f-u">User</label><select id="f-u" name="u"><option value="">All</option>{% for u in users %}<option value="{{ u.id }}" {{ 'selected' if uid == u.id }}>{{ u.name }} ({{ u.emp_id }})</option>{% endfor %}</select></div>
+    <div class="field"><label for="f-d">Date (UTC)</label><input id="f-d" type="date" name="d" value="{{ day }}"></div>
+    <div class="row" style="flex-wrap:nowrap"><button class="btn btn-primary" style="flex:1"><svg class="i"><use href="#i-filter"/></svg>Filter</button>{% if uid or day %}<a class="btn btn-ghost" href="/admin#bills"><svg class="i"><use href="#i-x"/></svg>Clear</a>{% endif %}</div>
+  </form>
+  <div class="tw"><table class="rt rt-bills">
+    <thead><tr><th>Time</th><th>Bill</th><th>Table</th><th class="num">Total</th><th>Pay</th><th>Created by</th></tr></thead>
+    <tbody>
+    {% for b in bills %}<tr>
+      <td data-l="Time" class="c-time"><time data-u="{{ b.created_at }}">{{ b.created_at }}</time></td>
+      <td data-l="Bill" class="c-bill"><span class="strong">#{{ b.no }}</span></td>
+      <td data-l="Table" class="c-tbl">{{ b.tbl or '—' }}</td>
+      <td data-l="Total" class="num strong c-total">{{ money(b.cur, b.total) }}</td>
+      <td data-l="Pay" class="c-pay"><span class="tag">{{ b.pay }}</span></td>
+      <td data-l="Created by" class="c-by">{{ b.user_label }}</td></tr>
+    {% else %}<tr><td class="empty" colspan="6">No bills</td></tr>{% endfor %}
+    </tbody></table></div>
+</section>
+
+<section class="card" id="activity">
+  <h2><svg class="i"><use href="#i-activity"/></svg>লগইন ও অ্যাক্টিভিটি লগ <small>Activity log</small></h2>
+  <div class="tw"><table class="rt rt-act">
+    <thead><tr><th>Time</th><th>User</th><th>Event</th><th>Detail</th><th>IP</th></tr></thead>
+    <tbody>
+    {% for a in acts %}<tr>
+      <td data-l="Time" class="c-time"><time data-u="{{ a.ts }}">{{ a.ts }}</time></td>
+      <td data-l="User" class="c-user">{{ a.name or '' }} {{ a.emp_id or '' }}</td>
+      <td data-l="Event" class="c-ev"><span class="tag {{ evcls(a.event)|trim }}">{{ a.event }}</span></td>
+      <td data-l="Detail" class="c-detail">{{ a.detail or '—' }}</td>
+      <td data-l="IP" class="c-ip">{{ a.ip }}</td></tr>
+    {% else %}<tr><td class="empty" colspan="5">No activity yet</td></tr>{% endfor %}
+    </tbody></table></div>
+</section>
+</main>
+
+<dialog id="dlg" aria-labelledby="dlgT"><div class="dlg">
+  <h3 id="dlgT"><svg class="i"><use href="#i-warn"/></svg><span id="dlgTitle">Are you sure?</span></h3>
+  <p id="dlgMsg"></p>
+  <div class="acts"><button type="button" class="btn btn-secondary" id="dlgNo">Cancel</button><button type="button" class="btn btn-danger-solid" id="dlgYes">Confirm</button></div>
+</div></dialog>
+
+<script>{% include '_qr.js' %}</script>
+<script>
+(function(){
+  var origin=location.origin;
+  document.querySelectorAll('.qrbox').forEach(function(b){
+    var url=origin+'/t/'+b.dataset.token;
+    try{b.innerHTML=QR.svg(url,{label:'QR '+b.dataset.label});b.firstChild.style.cssText='width:200px;max-width:100%;border-radius:10px;display:block'}catch(e){b.textContent=url}
+    var inp=b.parentNode.querySelector('.qrurl');if(inp){inp.value=url;inp.addEventListener('focus',function(){inp.select()})}
+  });
+})();
+</script>
+<script>
+(function(){
+  // local time for UTC timestamps
+  document.querySelectorAll('time[data-u]').forEach(function(t){var d=new Date(t.dataset.u.replace(' ','T')+'Z');if(!isNaN(d))t.textContent=d.toLocaleString()});
+  // hide the flash message from the address bar so a refresh does not repeat it
+  if(location.search.indexOf('msg=')>-1&&history.replaceState)history.replaceState(null,'',location.pathname+location.hash);
+  // restore file picker
+  var f=document.getElementById('bkFile'),n=document.getElementById('bkName'),b=document.getElementById('bkImport');
+  if(f)f.addEventListener('change',function(){var ok=f.files&&f.files.length;n.textContent=ok?f.files[0].name:'No file selected';b.disabled=!ok});
+  // confirm dialog + loading state
+  var dlg=document.getElementById('dlg'),pending=null;
+  function ask(form){
+    var m=form.dataset.confirm;
+    if(typeof dlg.showModal!=='function')return window.confirm(m);
+    pending=form;
+    document.getElementById('dlgMsg').textContent=m;
+    document.getElementById('dlgTitle').textContent=form.dataset.title||'Are you sure?';
+    document.getElementById('dlgYes').textContent=form.dataset.yes||'Confirm';
+    dlg.showModal();document.getElementById('dlgNo').focus();return false;
+  }
+  document.addEventListener('submit',function(e){
+    var form=e.target;
+    if(form.dataset.confirm&&!form.dataset.ok){if(!ask(form)){e.preventDefault();return}}
+    var btn=e.submitter||form.querySelector('button:not([type=button])');
+    if(btn)setTimeout(function(){btn.classList.add('is-loading');btn.disabled=true},0);
+  });
+  document.getElementById('dlgNo').onclick=function(){dlg.close();pending=null};
+  document.getElementById('dlgYes').onclick=function(){dlg.close();if(!pending)return;pending.dataset.ok='1';if(pending.requestSubmit)pending.requestSubmit();else pending.submit()};
+  window.addEventListener('pageshow',function(e){if(e.persisted)document.querySelectorAll('.is-loading').forEach(function(x){x.classList.remove('is-loading');x.disabled=false})});
+})();
+</script>
+</body></html>

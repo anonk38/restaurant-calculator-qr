@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="bn"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#c9460a"><meta name="color-scheme" content="dark">
+<title>Customers — Restaurant Calculator</title>
+<style>{% include '_ui.css' %}
+.srch{display:flex;gap:8px;flex-wrap:wrap}.srch input{flex:1 1 220px;min-height:44px;padding:.6rem .8rem;border-radius:10px;border:1px solid var(--line-2);background:var(--surface-2);color:var(--text);font-size:16px}
+.chp{display:inline-block;margin:2px 4px 2px 0;padding:.2rem .6rem;border-radius:99px;background:var(--surface-2);border:1px solid var(--line-2);font-size:.86rem}
+</style></head>
+<body>
+{% include '_icons.html' %}
+<header class="bar"><div class="bar-in">
+  <div class="brand"><span class="logo"><svg class="i"><use href="#i-users"/></svg></span><div><b>Customers</b><small>{{ me.name }}</small></div></div>
+  <div class="bar-actions"><a class="btn btn-onbar" href="/admin">Admin</a><a class="btn btn-onbar" href="/">Calculator</a></div>
+</div></header>
+<main class="wrap">
+<section class="card">
+  <h2><svg class="i"><use href="#i-users"/></svg>Search customers <small>কাস্টমার খুঁজুন</small></h2>
+  <form class="srch" method="get" action="/admin/customers"><input name="q" value="{{ q }}" placeholder="Name or phone number / নাম বা ফোন নম্বর" autocomplete="off"><button class="btn btn-primary">Search</button>{% if q %}<a class="btn btn-secondary" href="/admin/customers">Clear</a>{% endif %}</form>
+  <p class="hint">{{ total }} saved customers. Anyone whose name/phone was typed on a bill (billing screen or QR bill request) is listed here.</p>
+</section>
+
+{% if one %}
+<section class="card">
+  <h2>{{ one.name or one.phone }} {% if one.phone and one.name %}<small>{{ one.phone }}</small>{% endif %}</h2>
+  <p><b>{{ one.visits }}</b> visits &middot; {% for c, v in one.spent.items() %}<b>{{ c }} {{ "{:,.2f}".format(v) }}</b> {% endfor %}spent</p>
+  <h3>Items ordered / যা যা অর্ডার করেছেন</h3>
+  <p>{% for n, q in one.top %}<span class="chp">{{ n }} × {{ q }}</span>{% endfor %}</p>
+  <h3>Visits / ভিজিট</h3>
+  <div class="tw"><table class="rt"><thead><tr><th>Bill</th><th>Date</th><th>Table</th><th>Total</th></tr></thead><tbody>
+  {% for b in one.bills %}<tr><td>#{{ b.no }}</td><td>{{ b.at }}</td><td>{{ b.table }}</td><td>{{ b.cur }} {{ "{:,.2f}".format(b.total) }}</td></tr>{% endfor %}
+  </tbody></table></div>
+  <p><a class="btn btn-secondary" href="/admin/customers{% if q %}?q={{ q|urlencode }}{% endif %}">Back to list</a></p>
+</section>
+{% else %}
+<section class="card"><div class="tw"><table class="rt"><thead><tr><th>Name</th><th>Phone</th><th>Visits</th><th>Total spent</th><th>Last visit</th></tr></thead><tbody>
+{% for e in rows %}<tr><td><a href="/admin/customers?k={{ e.key|urlencode }}&q={{ q|urlencode }}"><b>{{ e.name or '—' }}</b></a></td><td>{{ e.phone or '—' }}</td><td>{{ e.visits }}</td><td>{% for c, v in e.spent.items() %}{{ c }} {{ "{:,.2f}".format(v) }}<br>{% endfor %}</td><td>{{ e.last }}</td></tr>
+{% else %}<tr><td colspan="5" class="hint">No customers found.</td></tr>{% endfor %}
+</tbody></table></div></section>
+{% endif %}
+</main></body></html>

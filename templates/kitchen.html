@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="bn"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#c9460a"><meta name="color-scheme" content="dark">
+<title>Kitchen — {{ name }}</title>
+<style>{% include '_ui.css' %}
+body{padding-bottom:calc(var(--s6) + env(safe-area-inset-bottom,0))}
+.chips{display:flex;gap:var(--s2);flex-wrap:wrap;margin-bottom:var(--s3)}
+.chip{min-height:46px;padding:0 1.1rem;border-radius:99px;border:1px solid var(--line);background:var(--surface);color:var(--muted);font:inherit;font-weight:700;cursor:pointer}
+.chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.sub{margin:var(--s4) 0 var(--s3);font-size:1rem;font-weight:800;display:flex;gap:.5em;align-items:center;color:var(--muted)}
+.kgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:var(--s3);align-items:start}
+.tk{background:var(--surface);border:2px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.tk.warn{border-color:var(--warn-line)}.tk.late{border-color:var(--bad);background:linear-gradient(0deg,var(--bad-bg),var(--surface))}
+.tk.fresh{border-color:var(--ok);animation:pulse 1.2s ease-in-out 4}
+@keyframes pulse{50%{box-shadow:0 0 0 6px rgba(74,222,128,.25)}}
+.tk .h{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.tk .h b{font-size:1.5rem;line-height:1}
+.tk ul{list-style:none;padding:0;display:grid;gap:5px}
+.tk li{display:flex;gap:10px;font-size:1.15rem;line-height:1.3}.tk li b{min-width:2.4rem;color:var(--accent-text);font-size:1.3rem}
+.tk .note{color:var(--warn);font-weight:600}
+.tk .btn{min-height:54px;font-size:1.05rem}
+.new{background:var(--ok);color:#052e16;border-radius:99px;padding:.1rem .6rem;font-size:.75rem;font-weight:800}
+@media (min-width:1500px){.kgrid{grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}.tk li{font-size:1.3rem}}
+</style></head>
+<body>
+{% include '_icons.html' %}
+<header class="bar"><div class="bar-in">
+  <div class="brand"><span class="logo"><svg class="i"><use href="#i-chef"/></svg></span>
+    <div><b>Kitchen &middot; কিচেন</b><small>{{ name }} &middot; {{ me.name }}</small></div></div>
+  <div class="bar-actions">
+    <button class="btn btn-onbar" id="snd" aria-label="Sound"><svg class="i"><use href="#i-volume"/></svg></button>
+    {% if me.role != 'kitchen' %}<a class="btn btn-onbar" href="/floor"><svg class="i"><use href="#i-map"/></svg>Floor</a>{% endif %}
+    <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-onbar"><svg class="i"><use href="#i-logout"/></svg>Logout</button></form>
+  </div>
+</div></header>
+<main class="wrap">
+  <div class="chips" id="chips"></div>
+  <div id="main"></div>
+</main>
+<script>{% include '_alarm.js' %}</script>
+<script>
+(function(){
+'use strict';
+var CSRF="{{ csrf }}",$=function(s){return document.querySelector(s)};
+var ic=function(n){return '<svg class="i"><use href="#i-'+n+'"/></svg>'};
+var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
+var S=null,stn='all',ack=null,last='',lastRing=0;
+function age(s){s=Math.max(0,s|0);var m=Math.floor(s/60);return m<1?'<1 min':m<60?m+' min':Math.floor(m/60)+'h '+(m%60)+'m'}
+function sndIcon(){$('#snd').innerHTML=ic(Alarm.enabled()?'volume':'volumeoff')}
+function cooking(){return S?S.orders.filter(function(o){return o.status==='cooking'}):[]}
+function pending(){return cooking().filter(function(o){return !ack[o.id]})}
+Alarm.init({onStop:function(){cooking().forEach(function(o){ack[o.id]=1});last='';render()}});
+$('#snd').onclick=function(){Alarm.toggle();sndIcon()};sndIcon();
+function api(url,body){return fetch(url,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':CSRF},body:body===undefined?undefined:JSON.stringify(body)}).then(function(r){if(r.status===401){location='/login';return {__err:1}}return r.json().catch(function(){return {}}).then(function(j){if(!r.ok)j.__err=j.error||('HTTP '+r.status);return j})}).catch(function(){return {__err:'network'}})}
+function render(){
+  if(!S)return;
+  var cook=S.orders.filter(function(o){return o.status==='cooking'}),rd=S.orders.filter(function(o){return o.status==='ready'}),cats=[];
+  cook.concat(rd).forEach(function(o){o.items.forEach(function(i){if(i.c&&cats.indexOf(i.c)<0)cats.push(i.c)})});
+  if(stn!=='all'&&cats.indexOf(stn)<0)stn='all';
+  $('#chips').innerHTML=['all'].concat(cats).map(function(c){return '<button class="chip'+(c===stn?' on':'')+'" data-stn="'+esc(c)+'">'+(c==='all'?'All':esc(c))+'</button>'}).join('');
+  var f=function(o){return stn==='all'||o.items.some(function(i){return i.c===stn})};
+  var li=function(o){return '<ul>'+o.items.filter(function(i){return stn==='all'||i.c===stn}).map(function(i){return '<li><b>'+i.q+'×</b><span>'+esc(i.n)+'</span></li>'}).join('')+'</ul>'};
+  var cl=cook.filter(f),h='<div class="sub">'+ic('flame')+'Cooking · রান্না হচ্ছে <span class="tag">'+cl.length+'</span></div>';
+  h+=cl.length?'<div class="kgrid">'+cl.map(function(o){var late=o.uago>1200,warn=o.uago>600,fr=!ack[o.id];return '<div class="tk'+(late?' late':warn?' warn':'')+(fr?' fresh':'')+'"><div class="h"><b>'+esc(o.tlabel)+'</b><span>'+(fr?'<span class="new">NEW</span> ':'')+'<span class="tag '+(late?'tag-bad':warn?'tag-warn':'')+'">'+ic('clock')+age(o.uago)+'</span></span></div>'+li(o)+(o.note?'<div class="note">'+ic('message')+' '+esc(o.note)+'</div>':'')+'<button class="btn btn-primary" data-ready="'+o.id+'">'+ic('check')+'Ready · তৈরি</button></div>'}).join('')+'</div>':'<div class="empty">No orders to cook.<br>রান্নার জন্য কোনো অর্ডার নেই।</div>';
+  var rl=rd.filter(f);
+  if(rl.length)h+='<div class="sub">'+ic('check')+'Ready, waiting to be served <span class="tag tag-ok">'+rl.length+'</span></div><div class="kgrid">'+rl.map(function(o){return '<div class="tk"><div class="h"><b>'+esc(o.tlabel)+'</b><span class="tag tag-ok">Ready</span></div>'+li(o)+'</div>'}).join('')+'</div>';
+  $('#main').innerHTML=h;
+}
+function alarmCheck(first){
+  var p=pending();if(!p.length||Alarm.ringing())return;
+  if(first||Date.now()-lastRing>45000){lastRing=Date.now();Alarm.ring('NEW ORDER · '+p.map(function(o){return o.tlabel}).filter(function(v,i,a){return a.indexOf(v)===i}).join(', '),10)}
+}
+var known={};
+function poll(){api('/api/kitchen/state').then(function(j){
+  if(j.__err)return;
+  var firstLoad=ack===null;S=j;
+  if(firstLoad)ack={};
+  var fresh=false;
+  cooking().forEach(function(o){if(!known[o.id]){known[o.id]=1;if(firstLoad)ack[o.id]=1;else fresh=true}});
+  var sig=JSON.stringify(j.orders.map(function(o){return [o.id,o.status,Math.floor(o.uago/60),!!ack[o.id]]}))+stn;
+  if(sig!==last){last=sig;render()}
+  if(fresh)alarmCheck(true);
+});}
+document.addEventListener('click',function(e){
+  var b=e.target.closest('button');if(!b)return;
+  if(b.dataset.stn){stn=b.dataset.stn;render()}
+  else if(b.dataset.ready){b.disabled=true;ack[b.dataset.ready]=1;api('/api/kitchen/order/'+b.dataset.ready+'/ready',{}).then(function(){last='';poll()})}
+});
+poll();setInterval(function(){if(!document.hidden)poll()},4000);
+setInterval(function(){if(S&&ack)alarmCheck(false)},5000);
+document.addEventListener('visibilitychange',function(){if(!document.hidden)poll()});
+})();
+</script>
+</body></html>

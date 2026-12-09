@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="bn"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#14100d"><meta name="color-scheme" content="dark">
+<title>{{ 'Admin Login' if admin else 'Staff Login' }} — Restaurant Calculator</title>
+<style>{% include '_ui.css' %}</style></head>
+<body>
+{% include '_icons.html' %}
+<main class="center">
+  <form class="box" method="post" id="lf">
+    <div class="brand">
+      <span class="logo"><svg class="i i-lg"><use href="#{{ 'i-shield' if admin else 'i-users' }}"/></svg></span>
+      <div>
+        <h1>{{ 'অ্যাডমিন লগইন / Admin' if admin else 'স্টাফ লগইন / Staff Login' }}</h1>
+        <p class="sub">{{ 'সিস্টেম কন্ট্রোল ও ড্যাশবোর্ডে প্রবেশ করুন' if admin else 'ক্যালকুলেটর ও বিলিং প্যানেলে প্রবেশ করুন' }}</p>
+      </div>
+    </div>
+
+    {% if err %}
+    <div class="alert alert-err" role="alert"><svg class="i"><use href="#i-alert"/></svg><span>{{ err }}</span></div>
+    {% endif %}
+
+    <div class="field">
+      <label for="emp_id">ইউজার আইডি / User ID</label>
+      <input id="emp_id" name="emp_id" placeholder="{{ 'যেমন: Anon' if admin else 'যেমন: EMP-001' }}" required autofocus autocomplete="username" autocapitalize="none" spellcheck="false">
+    </div>
+    <div class="field">
+      <label for="password">পাসওয়ার্ড / Password</label>
+      <div class="field-pw">
+        <input id="password" name="password" type="password" placeholder="••••••••" required autocomplete="current-password">
+        <button type="button" class="pw-toggle" id="pwt" aria-label="Show password" aria-pressed="false"><svg class="i"><use href="#i-eye"/></svg></button>
+      </div>
+    </div>
+
+    <button type="submit" class="btn btn-primary btn-block" id="sb"><svg class="i"><use href="#i-login"/></svg>লগইন করুন / Sign In</button>
+
+    <div class="foot">
+      {% if admin %}
+      <a class="btn btn-ghost btn-sm" href="/login"><svg class="i"><use href="#i-back"/></svg>স্টাফ লগইন পেজে যান / Staff Login</a>
+      {% else %}
+      <a class="btn btn-ghost btn-sm" href="/admin/login"><svg class="i"><use href="#i-lock"/></svg>অ্যাডমিন প্যানেল লগইন / Admin Login</a>
+      {% endif %}
+    </div>
+  </form>
+</main>
+<script>
+(function(){
+  var p=document.getElementById('password'),t=document.getElementById('pwt'),f=document.getElementById('lf'),s=document.getElementById('sb');
+  t.addEventListener('click',function(){
+    var show=p.type==='password';p.type=show?'text':'password';
+    t.setAttribute('aria-pressed',show);t.setAttribute('aria-label',show?'Hide password':'Show password');
+    t.firstElementChild.firstElementChild.setAttribute('href',show?'#i-eyeoff':'#i-eye');p.focus();
+  });
+  f.addEventListener('submit',function(){setTimeout(function(){s.classList.add('is-loading');s.disabled=true},0)});
+  window.addEventListener('pageshow',function(e){if(e.persisted){s.classList.remove('is-loading');s.disabled=false}});
+})();
+</script>
+</body></html>
