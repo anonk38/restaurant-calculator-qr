@@ -77,7 +77,7 @@ main{max-width:1760px;margin:0 auto;padding:clamp(10px,1.6vw,24px)}
 .qty span{min-width:1.6rem;text-align:center;font-weight:600}
 .ln .amt{text-align:right;font-weight:600}
 .tchips button.on{background:var(--accent,#0f766e);color:#fff;border-color:transparent}.tchips button.busy{border-color:var(--accent,#0f766e)}.kact{margin-bottom:8px;align-items:center}.kact .btn{flex:0 0 auto}.ksent{font-size:.82rem;color:var(--mut,#667)}
-.tchips[hidden],.kact[hidden]{display:none!important}
+.tchips[hidden],.kact[hidden],.loybox[hidden],.cpnmsg[hidden]{display:none!important}.cpnrow{display:flex;gap:8px;margin:8px 0 0}.cpnrow input{flex:1;min-width:0}.cpnrow .btn{flex:0 0 auto}.loybox{margin-top:8px;padding:8px 10px;border-radius:10px;border:1px dashed var(--line,#444);font-size:.88rem;display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}.cpnmsg{margin-top:6px;font-size:.85rem}.cpnmsg.ok{color:#4ade80}.cpnmsg.bad{color:#f87171}
 .quick{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .quick button{padding:.2rem .7rem;border-radius:7px;background:var(--panel2);border:1px solid var(--line);font-size:.85rem;min-height:1.9rem}
 .sum{margin-top:12px;font-size:.96rem}
@@ -259,6 +259,8 @@ footer{text-align:center;color:var(--mut);font-size:.82rem;padding:28px 10px}
      <div><label>কাস্টমারের নাম / ফোন</label><input id="fCust" placeholder="ঐচ্ছিক"></div>
    </div>
    <div class="quick tchips" id="tblChips" hidden></div>
+   <div class="cpnrow"><input id="fCoupon" placeholder="কুপন কোড" autocomplete="off" maxlength="30" style="text-transform:uppercase"><button type="button" class="btn" id="cpnBtn">প্রয়োগ</button></div>
+   <div class="loybox" id="loyBox" hidden></div><div class="cpnmsg" id="cpnMsg" hidden></div>
    <div class="lines" id="lines"></div>
    <div class="row r3">
      <div><label>ডিসকাউন্ট</label><input id="fDisc" type="number" inputmode="decimal" min="0" placeholder="0"></div>
@@ -393,7 +395,7 @@ let MENU=ST.get('rc_menu',null)||defMenu();
 let BILLS=ST.get('rc_bills',[]);
 let CNT=ST.get('rc_cnt',BILLS.reduce((m,b)=>Math.max(m,b.no),0));
 let sentQ={},sentIds=[],TBLS=[]; let cart=[]; let ui={cat:'সব',q:''};
-let cur={table:'',cust:'',disc:'',dtype:'amt',svc:'',vat:'',pay:'cash',paid:''};
+let cur={table:'',cust:'',disc:'',dtype:'amt',svc:'',vat:'',pay:'cash',paid:'',coupon:'',redeem:0};
 const saveSet=()=>ST.set('rc_settings',SET), saveMenu=()=>ST.set('rc_menu',MENU), saveBills=()=>{ST.set('rc_bills',BILLS);ST.set('rc_cnt',CNT)};
 
 /* ---------- helpers ---------- */
@@ -429,7 +431,7 @@ const EN={"বিল":"Bill","মেনু":"Menu","হিসাব":"Reports","
 "আগে বিলে খাবার যোগ করুন":"Add items to the bill first","নাম ও দাম দিন":"Enter name and price","সেভ হয়েছে":"Saved","বিল মুছে ফেলা হয়েছে":"Bill deleted","ডাউনলোড শুরু হয়েছে":"Download started","এই সময়ে কোনো বিল নেই":"No bills in this period","বর্তমান বিল পরিষ্কার করবেন?":"Clear the current bill?","এই বিলটি মুছে ফেলবেন?":"Delete this bill?","ডিফল্ট মেনু ফিরেছে":"Default menu restored",
 "ভাত ও রুটি":"Rice & Bread","ভর্তা ও ভাজি":"Bhorta & Fries","ডাল":"Dal","মাছ":"Fish","মাংস":"Meat","বিরিয়ানি ও খিচুড়ি":"Biryani & Khichuri","নাস্তা":"Snacks","মিষ্টি ও ডেজার্ট":"Sweets & Dessert","পানীয়":"Drinks","অন্যান্য":"Others",
 "সাদা ভাত (প্লেট)":"Plain rice (plate)","পোলাও (প্লেট)":"Polao (plate)","পরোটা":"Porota","চাপাতি রুটি":"Chapati","নান রুটি":"Naan","আলু ভর্তা":"Aloo bhorta","বেগুন ভর্তা":"Eggplant bhorta","শুঁটকি ভর্তা":"Dried fish bhorta","ডাল ভর্তা":"Dal bhorta","লাল শাক ভাজি":"Red spinach fry","মিক্সড সবজি":"Mixed vegetables","ডিম ভাজি":"Fried egg","পাতলা ডাল":"Thin dal","ডাল ফ্রাই":"Dal fry","ডাল গোশত":"Dal gosht","ইলিশ মাছ ভাজা":"Fried hilsa","রুই মাছ ভুনা":"Rui fish bhuna","পাবদা মাছ ঝোল":"Pabda fish curry","কই মাছ ভুনা":"Koi fish bhuna","শিং মাছের ঝোল":"Shing fish curry","চিংড়ি মালাইকারি":"Prawn malai curry","মুরগির ঝোল":"Chicken curry","চিকেন রোস্ট":"Chicken roast","গরুর মাংস ভুনা":"Beef bhuna","খাসির রেজালা":"Mutton rezala","কালা ভুনা":"Kala bhuna","হাঁসের মাংস":"Duck curry","কাচ্চি বিরিয়ানি":"Kacchi biryani","চিকেন বিরিয়ানি":"Chicken biryani","মোরগ পোলাও":"Morog polao","তেহারি":"Tehari","ভুনা খিচুড়ি":"Bhuna khichuri","ইলিশ খিচুড়ি":"Hilsa khichuri","সিঙ্গারা":"Singara","সমুচা":"Samosa","পুরি":"Puri","ডিম টোস্ট":"Egg toast","চিকেন বার্গার":"Chicken burger","ফ্রেঞ্চ ফ্রাই":"French fries","চিকেন ফ্রাই":"Fried chicken","রসগোল্লা":"Rasgulla","মিষ্টি দই":"Sweet yogurt","ফিরনি":"Firni","পায়েস":"Payesh","জিলাপি":"Jalebi","কাস্টার্ড":"Custard","পানি (বোতল)":"Water (bottle)","দুধ চা":"Milk tea","লিকার চা":"Black tea","কফি":"Coffee","লাচ্ছি":"Lassi","কোমল পানীয়":"Soft drink","ডাবের পানি":"Coconut water"};
-Object.assign(EN,{'কিচেনে পাঠান':'Send to kitchen','আগে টেবিল বেছে নিন':'Pick a table first','তালিকা থেকে টেবিল বেছে নিন':'Pick the table from the list','কিচেনে পাঠানো হয়েছে':'Sent to kitchen'});
+Object.assign(EN,{'কুপন কোড':'Coupon code','প্রয়োগ':'Apply','আগে বিলে খাবার যোগ করুন':'Add items to the bill first','কিচেনে পাঠান':'Send to kitchen','আগে টেবিল বেছে নিন':'Pick a table first','তালিকা থেকে টেবিল বেছে নিন':'Pick the table from the list','কিচেনে পাঠানো হয়েছে':'Sent to kitchen'});
 const RX=[[/^কিচেনে পাঠানো হয়েছে: (\S+)টি$/,'Sent to kitchen: $1'],[/^বিল #(\S+) সেভ হয়েছে$/,'Bill #$1 saved'],[/^"(.*)" মেনুতে যোগ হয়েছে$/,'"$1" added to menu'],[/^"(.*)" মেনু থেকে মুছবেন\?$/,'Delete "$1" from menu?'],[/^বিল নং: (.*)$/,'Bill no: $1'],[/^টেবিল: (.*)$/,'Table: $1'],[/^কাস্টমার: (.*)$/,'Customer: $1'],[/^ফোন: (.*)$/,'Phone: $1'],[/^([০-৯0-9,.]+) আইটেম$/,'$1 items'],[/^\(([০-৯0-9,.]+)টি আইটেম\)$/,'($1 items)'],[/^([০-৯0-9,.]+)টি$/,'$1'],[/^সার্ভিস চার্জ \((.*)%\)$/,'Service charge ($1%)'],[/^ভ্যাট \((.*)%\)$/,'VAT ($1%)']];
 const TX=k=>{if(EN[k])return EN[k];for(const[r,v]of RX)if(r.test(k))return k.replace(r,v);return k};
 function trNode(root){
@@ -533,8 +535,35 @@ $('#lines').addEventListener('click',e=>{
 });
 $('#quick').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;cur.paid=b.dataset.q;$('#fPaid').value=cur.paid;renderBill()});
 [['fTable','table'],['fCust','cust'],['fDisc','disc'],['fDiscT','dtype'],['fSvc','svc'],['fVat','vat'],['fPay','pay'],['fPaid','paid']].forEach(([id,k])=>{
-  $('#'+id).addEventListener('input',e=>{cur[k]=e.target.value;renderBill();if(k==='table')renderTblChips()});
+  $('#'+id).addEventListener('input',e=>{cur[k]=e.target.value;renderBill();if(k==='table')renderTblChips();
+    if(k==='disc'||k==='dtype'){if(cur.coupon||cur.redeem){cur.coupon='';cur.redeem=0;$('#fCoupon').value='';cpnMsg('')}}
+    if(k==='cust'){if(cur.redeem){cur.redeem=0;cur.disc='';$('#fDisc').value='';cpnMsg('');renderBill()}loyLookup()}});
 });
+/* ---------- coupon + loyalty ---------- */
+function cpnMsg(t,ok){const m=$('#cpnMsg');m.hidden=!t;m.textContent=t||'';m.className='cpnmsg '+(ok?'ok':'bad')}
+function setDisc(kind,val){cur.dtype=kind;cur.disc=String(val);$('#fDiscT').value=kind;$('#fDisc').value=val;renderBill()}
+$('#cpnBtn').onclick=()=>{
+  const code=$('#fCoupon').value.trim();if(!code)return;
+  if(!cart.length){cpnMsg('আগে বিলে খাবার যোগ করুন');return}
+  const r=api('/api/coupon/check',{code,sub:calc(cart,{disc:0,dtype:'amt',svc:0,vat:0}).sub});
+  if(!r||r.__err){cpnMsg((r&&r.__err)||'error');return}
+  if(!r.ok){cur.coupon='';cpnMsg(r.msg);return}
+  cur.coupon=r.code;cur.redeem=0;setDisc(r.kind==='pct'?'pct':'amt',r.value);cpnMsg('কুপন '+r.code+' প্রয়োগ হয়েছে',true);
+};
+let loyT=null,LOY=null;
+function loyLookup(){
+  clearTimeout(loyT);const q=cur.cust.trim();const box=$('#loyBox');
+  if(q.length<4){box.hidden=true;LOY=null;return}
+  loyT=setTimeout(()=>{
+    fetch('/api/loyalty/lookup?q='+encodeURIComponent(q),{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(j=>{
+      if(!j||!j.on||!j.found||cur.cust.trim()!==q){box.hidden=true;LOY=null;return}
+      LOY=j;box.hidden=false;
+      const rw=j.kind==='pct'?j.value+'%':tk(j.value);
+      box.innerHTML='<span><b>'+esc(j.name)+'</b> · '+dg(j.visits)+' ভিজিট · '+dg(j.points)+' পয়েন্ট</span>'+(j.can?'<button type="button" class="btn" id="redeemBtn">'+dg(j.redeem_pts)+' পয়েন্ট = '+esc(rw)+' ছাড়</button>':'<span class="mut">'+dg(j.redeem_pts)+' পয়েন্টে পুরস্কার</span>');
+      const rb=$('#redeemBtn');if(rb)rb.onclick=()=>{if(!cart.length){cpnMsg('আগে বিলে খাবার যোগ করুন');return}cur.coupon='';$('#fCoupon').value='';cur.redeem=LOY.redeem_pts;setDisc(LOY.kind,LOY.value);cpnMsg(dg(LOY.redeem_pts)+' পয়েন্ট ব্যবহার হবে',true)};
+    }).catch(()=>{box.hidden=true});
+  },450);
+}
 /* ---------- floor tables + send to kitchen ---------- */
 function renderTblChips(){
   const box=$('#tblChips');if(!box)return;
@@ -560,15 +589,15 @@ $('#kitchBtn').onclick=()=>{
   toast('কিচেনে পাঠানো হয়েছে');loadTables();renderKitchBtn();
 };
 function resetForm(){
-  sentQ={};sentIds=[];cart=[];cur={table:'',cust:'',disc:'',dtype:'amt',svc:SET.svc||'',vat:SET.vat||'',pay:'cash',paid:''};
-  $('#fTable').value='';$('#fCust').value='';$('#fDisc').value='';$('#fDiscT').value='amt';$('#fSvc').value=cur.svc;$('#fVat').value=cur.vat;$('#fPay').value='cash';$('#fPaid').value='';renderTblChips();renderKitchBtn();
+  sentQ={};sentIds=[];cart=[];cur={table:'',cust:'',disc:'',dtype:'amt',svc:SET.svc||'',vat:SET.vat||'',pay:'cash',paid:'',coupon:'',redeem:0};
+  $('#fTable').value='';$('#fCust').value='';$('#fCoupon').value='';$('#loyBox').hidden=true;cpnMsg('');$('#fDisc').value='';$('#fDiscT').value='amt';$('#fSvc').value=cur.svc;$('#fVat').value=cur.vat;$('#fPay').value='cash';$('#fPaid').value='';renderTblChips();renderKitchBtn();
 }
 $('#clearBill').onclick=()=>{if(!cart.length&&!cur.disc&&!cur.paid)return;confirmBox('বর্তমান বিল পরিষ্কার করবেন?',()=>{resetForm();renderGrid();renderBill()})};
 function saveBill(){
   if(!cart.length){toast('আগে বিলে খাবার যোগ করুন',false);return null}
   const c=calc(cart,cur);
   const kids=sentIds.slice();const b={id:'b'+Date.now(),no:++CNT,kids,cur:SET.cur,date:new Date().toISOString(),table:cur.table,cust:cur.cust,items:cart.map(i=>({...i})),
-    disc:c.disc,dtype:cur.dtype,dval:+cur.disc||0,svcP:+cur.svc||0,vatP:+cur.vat||0,svc:c.svc,vat:c.vat,sub:c.sub,total:c.total,pay:cur.pay,paid:c.paid,change:c.change};
+    disc:c.disc,dtype:cur.dtype,dval:+cur.disc||0,svcP:+cur.svc||0,vatP:+cur.vat||0,svc:c.svc,vat:c.vat,sub:c.sub,total:c.total,pay:cur.pay,paid:c.paid,change:c.change,coupon:cur.coupon||'',redeem:cur.redeem||0};
   BILLS.unshift(b);{const r=api('/api/bills',b);if(!r||r.__err){BILLS.shift();CNT--;toast((r&&r.__err)||'error',false);return null}b.no=r.no;CNT=r.no;b.by=r.by}saveBills();resetForm();renderGrid();renderBill();sheet(false);
   return b;
 }

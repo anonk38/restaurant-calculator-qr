@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="bn"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#c9460a"><meta name="color-scheme" content="dark">
+<title>Coupons & Loyalty — Restaurant Calculator</title>
+<style>{% include '_ui.css' %}
+.frm{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;align-items:end}
+.frm input,.frm select{width:100%;min-height:44px;padding:.6rem .8rem;border-radius:10px;border:1px solid var(--line-2);background:var(--surface-2);color:var(--text);font-size:16px}
+.frm label{display:block;font-size:.82rem;color:var(--muted,#9a8f85);margin-bottom:4px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:10px 0}
+.kpi{background:var(--surface-2);border:1px solid var(--line-2);border-radius:12px;padding:12px}.kpi b{display:block;font-size:1.2rem}.kpi small{color:var(--muted,#9a8f85)}
+.pos{color:#4ade80}.neg{color:#f87171}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row form{display:inline}
+</style></head>
+<body>
+{% include '_icons.html' %}
+<header class="bar"><div class="bar-in">
+  <div class="brand"><span class="logo"><svg class="i"><use href="#i-gift"/></svg></span><div><b>Coupons & Loyalty</b><small>{{ me.name }}</small></div></div>
+  <div class="bar-actions"><a class="btn btn-onbar" href="/admin">Admin</a><a class="btn btn-onbar" href="/">Calculator</a></div>
+</div></header>
+<main class="wrap">
+{% if msg %}<div class="alert" role="status"><svg class="i"><use href="#i-checkc"/></svg><span>{{ msg }}</span></div>{% endif %}
+
+<section class="card">
+  <h2><svg class="i"><use href="#i-gift"/></svg>কুপন তৈরি <small>New coupon</small></h2>
+  <form method="post" action="/admin/coupons/create" class="frm">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div><label>কোড / Code</label><input name="code" placeholder="WELCOME10" required maxlength="30" autocomplete="off" style="text-transform:uppercase"></div>
+    <div><label>ধরন / Type</label><select name="kind"><option value="pct">% ছাড় / percent</option><option value="amt">টাকা ছাড় / fixed amount</option></select></div>
+    <div><label>মান / Value</label><input type="number" name="value" min="0.01" step="0.01" required></div>
+    <div><label>ন্যূনতম বিল / Min bill</label><input type="number" name="min_total" min="0" step="1" value="0"></div>
+    <div><label>সর্বোচ্চ ব্যবহার (০ = অসীম) / Max uses</label><input type="number" name="max_uses" min="0" value="0"></div>
+    <div><label>মেয়াদ (ঐচ্ছিক) / Valid until</label><input type="date" name="valid_to"></div>
+    <div><button class="btn btn-primary"><svg class="i"><use href="#i-plus"/></svg>Create</button></div>
+  </form>
+</section>
+<section class="card"><h2>কুপন তালিকা <small>Coupons</small></h2>
+<div class="tw"><table class="rt"><thead><tr><th>Code</th><th>Discount</th><th>Min bill</th><th>Used</th><th>Valid until</th><th>Status</th><th></th></tr></thead><tbody>
+{% for c in rows %}<tr><td><b>{{ c.code }}</b></td><td>{{ (c.value|round(2)) }}{{ '%' if c.kind=='pct' else '' }}</td><td>{{ c.min_total|round|int }}</td><td>{{ c.used }}{{ ' / '~c.max_uses if c.max_uses }}</td><td>{{ c.valid_to or '—' }}</td><td>{{ 'ON' if c.active else 'OFF' }}</td>
+<td><div class="row"><form method="post" action="/admin/coupons/{{ c.id }}/toggle"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-secondary btn-sm">{{ 'Disable' if c.active else 'Enable' }}</button></form>
+<form method="post" action="/admin/coupons/{{ c.id }}/delete" onsubmit="return confirm('Delete?')"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-ghost btn-sm"><svg class="i"><use href="#i-trash"/></svg></button></form></div></td></tr>
+{% else %}<tr><td colspan="7" class="hint">No coupons yet.</td></tr>{% endfor %}
+</tbody></table></div>
+<p class="hint">বিলিং স্ক্রিনে "কুপন" ঘরে কোড লিখে Apply চাপলে ছাড় বসে যায়। / Staff type the code on the billing screen and press Apply.</p></section>
+
+<section class="card">
+  <h2><svg class="i"><use href="#i-star"/></svg>লয়্যালটি পয়েন্ট <small>Loyalty</small></h2>
+  <form method="post" action="/admin/loyalty/save" class="frm">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div><label>লয়্যালটি / Loyalty</label><select name="on"><option value="1" {{ 'selected' if L.on }}>ON</option><option value="0" {{ 'selected' if not L.on }}>OFF</option></select></div>
+    <div><label>কত খরচে ১ পয়েন্ট / Spend per 1 point</label><input type="number" name="earn_per" min="1" step="1" value="{{ L.earn_per|round|int }}"></div>
+    <div><label>রিডিমে কত পয়েন্ট / Points to redeem</label><input type="number" name="redeem_pts" min="1" value="{{ L.redeem_pts }}"></div>
+    <div><label>পুরস্কার / Reward</label><select name="kind"><option value="amt" {{ 'selected' if L.kind=='amt' }}>টাকা ছাড় / fixed amount</option><option value="pct" {{ 'selected' if L.kind=='pct' }}>% ছাড় / percent</option></select></div>
+    <div><label>পুরস্কারের মান / Reward value</label><input type="number" name="value" min="0" step="0.01" value="{{ L.value }}"></div>
+    <div><button class="btn btn-primary">Save</button></div>
+  </form>
+  <p class="hint">উদাহরণ: প্রতি ১০০ টাকায় ১ পয়েন্ট, ১০ পয়েন্টে ৫০ টাকা ছাড়। কাস্টমারের নাম/ফোন বিলে লিখলেই পয়েন্ট জমে। পয়েন্ট গণনা সব বিল মিলিয়ে একই মুদ্রা ধরে করা হয়।<br>Example: 1 point per 100 spent, 10 points = 50 off. Points build up from the name/phone typed on bills (all bills counted in one currency).</p>
+</section>
+</main></body></html>

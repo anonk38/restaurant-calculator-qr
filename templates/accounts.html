@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="bn"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#c9460a"><meta name="color-scheme" content="dark">
+<title>Accounts — Restaurant Calculator</title>
+<style>{% include '_ui.css' %}
+.frm{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;align-items:end}
+.frm input,.frm select{width:100%;min-height:44px;padding:.6rem .8rem;border-radius:10px;border:1px solid var(--line-2);background:var(--surface-2);color:var(--text);font-size:16px}
+.frm label{display:block;font-size:.82rem;color:var(--muted,#9a8f85);margin-bottom:4px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:10px 0}
+.kpi{background:var(--surface-2);border:1px solid var(--line-2);border-radius:12px;padding:12px}.kpi b{display:block;font-size:1.2rem}.kpi small{color:var(--muted,#9a8f85)}
+.hint{margin-top:10px}.pos{color:#4ade80}.neg{color:#f87171}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row form{display:inline}
+</style></head>
+<body>
+{% include '_icons.html' %}
+<header class="bar"><div class="bar-in">
+  <div class="brand"><span class="logo"><svg class="i"><use href="#i-chart"/></svg></span><div><b>Accounts</b><small>{{ me.name }}</small></div></div>
+  <div class="bar-actions">{% if is_admin %}<a class="btn btn-onbar" href="/admin">Admin</a>{% endif %}<a class="btn btn-onbar" href="/floor">Floor</a><a class="btn btn-onbar" href="/">Calculator</a></div>
+</div></header>
+<main class="wrap">
+{% if msg %}<div class="alert" role="status"><svg class="i"><use href="#i-checkc"/></svg><span>{{ msg }}</span></div>{% endif %}
+<script>if(!/[?&]tz=/.test(location.search)){var u=new URLSearchParams(location.search);var d=new Date();u.set('tz',d.getTimezoneOffset());if(!u.get('day'))u.set('day',d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'));location.replace('/accounts?'+u.toString())}</script>
+
+<section class="card">
+  <form method="get" action="/accounts" class="frm">
+    <input type="hidden" name="tz" value="{{ tz }}"><input type="hidden" name="pf" value="{{ pf }}"><input type="hidden" name="pt" value="{{ pt }}">
+    <div><label>তারিখ / Date</label><input type="date" name="day" value="{{ day }}" onchange="this.form.submit()"></div>
+    <div><label>মুদ্রা / Currency</label><select name="cur" onchange="this.form.submit()">{% for c in curs %}<option {{ 'selected' if c==cur }}>{{ c }}</option>{% endfor %}</select></div>
+  </form>
+</section>
+
+<section class="card">
+  <h2><svg class="i"><use href="#i-cash"/></svg>দিনের বিক্রি <small>Sales on {{ day }}</small></h2>
+  <div class="kpis">
+    <div class="kpi"><small>মোট বিক্রি / Total sales</small><b>{{ cur }} {{ '{:,.2f}'.format(total_sales) }}</b></div>
+    <div class="kpi"><small>বিল সংখ্যা / Bills</small><b>{{ bills_n }}</b></div>
+    <div class="kpi"><small>খরচ / Expenses</small><b>{{ cur }} {{ '{:,.2f}'.format(exp_total) }}</b></div>
+    <div class="kpi"><small>আজকের লাভ / Day profit</small><b class="{{ 'pos' if total_sales-exp_total>=0 else 'neg' }}">{{ cur }} {{ '{:,.2f}'.format(total_sales-exp_total) }}</b></div>
+    {% if tips_all %}<div class="kpi"><small>টিপ (বিক্রির বাইরে) / Tips</small><b>{{ cur }} {{ '{:,.2f}'.format(tips_all) }}</b></div>{% endif %}
+  </div>
+  <div class="tw"><table class="rt"><thead><tr><th>Payment</th><th>Bills</th><th>Amount</th></tr></thead><tbody>
+  {% for k,v in sales.items() %}<tr><td>{{ k }}</td><td>{{ v[0] }}</td><td>{{ '{:,.2f}'.format(v[1]) }}</td></tr>{% else %}<tr><td colspan="3" class="hint">No sales this day.</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+
+<section class="card">
+  <h2><svg class="i"><use href="#i-bag"/></svg>খরচ লিখুন <small>Add expense</small></h2>
+  <form method="post" action="/accounts/expense" class="frm">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="day" value="{{ day }}"><input type="hidden" name="tz" value="{{ tz }}"><input type="hidden" name="cur" value="{{ cur }}"><input type="hidden" name="pf" value="{{ pf }}"><input type="hidden" name="pt" value="{{ pt }}">
+    <div><label>ধরন / Category</label><select name="category">{% for k,n in cats %}<option value="{{ k }}">{{ n }}</option>{% endfor %}</select></div>
+    <div><label>পরিমাণ / Amount ({{ cur }})</label><input type="number" name="amount" min="0.01" step="0.01" required inputmode="decimal"></div>
+    <div><label>বিবরণ (ঐচ্ছিক) / Note</label><input name="note" maxlength="120" autocomplete="off" placeholder="যেমন: সবজি, মাছ"></div>
+    <div><label>টাকা কোথা থেকে / Paid from</label><select name="drawer"><option value="1">ক্যাশ ড্রয়ার / Cash drawer</option><option value="0">অন্য উৎস / Other (bank, owner)</option></select></div>
+    <div><button class="btn btn-primary"><svg class="i"><use href="#i-plus"/></svg>Add</button></div>
+  </form>
+  <div class="tw" style="margin-top:12px"><table class="rt"><thead><tr><th>Category</th><th>Note</th><th>Amount</th><th>From</th><th>By</th><th></th></tr></thead><tbody>
+  {% for e in exps %}<tr><td>{{ catname.get(e.category, e.category) }}</td><td>{{ e.note or '' }}</td><td>{{ '{:,.2f}'.format(e.amount) }}</td><td>{{ 'Drawer' if e.drawer else 'Other' }}</td><td>{{ e.uname or '' }}</td>
+  <td>{% if is_admin %}<form method="post" action="/accounts/expense/{{ e.id }}/delete" onsubmit="return confirm('Delete?')"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="day" value="{{ day }}"><input type="hidden" name="tz" value="{{ tz }}"><input type="hidden" name="cur" value="{{ cur }}"><button class="btn btn-ghost btn-sm"><svg class="i"><use href="#i-trash"/></svg></button></form>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="6" class="hint">No expenses this day.</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+
+<section class="card">
+  <h2><svg class="i"><use href="#i-checkc"/></svg>ডেইলি ক্লোজিং <small>Daily closing — cash check</small></h2>
+  <div class="kpis">
+    <div class="kpi"><small>ক্যাশ বিক্রি / Cash sales</small><b>{{ '{:,.2f}'.format(cash_sales) }}</b></div>
+    <div class="kpi"><small>ক্যাশ টিপ / Cash tips</small><b>{{ '{:,.2f}'.format(tips) }}</b></div>
+    <div class="kpi"><small>ড্রয়ার থেকে খরচ / Paid from drawer</small><b>{{ '{:,.2f}'.format(exp_drawer) }}</b></div>
+  </div>
+  <form method="post" action="/accounts/close" class="frm">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="day" value="{{ day }}"><input type="hidden" name="tz" value="{{ tz }}"><input type="hidden" name="cur" value="{{ cur }}"><input type="hidden" name="pf" value="{{ pf }}"><input type="hidden" name="pt" value="{{ pt }}">
+    <div><label>সকালে ড্রয়ারে ক্যাশ / Opening cash</label><input type="number" name="opening" min="0" step="0.01" value="{{ cl.opening if cl else 0 }}" inputmode="decimal"></div>
+    <div><label>এখন গুনে পাওয়া ক্যাশ / Counted cash</label><input type="number" name="counted" min="0" step="0.01" value="{{ cl.counted if cl else '' }}" required inputmode="decimal"></div>
+    <div><label>নোট / Note</label><input name="note" maxlength="200" value="{{ cl.note if cl and cl.note else '' }}" autocomplete="off"></div>
+    <div><button class="btn btn-primary">{{ 'Update closing' if cl else 'Close the day' }}</button></div>
+  </form>
+  <p class="hint">হিসাব: সকালের ক্যাশ + ক্যাশ বিক্রি + ক্যাশ টিপ − ড্রয়ার থেকে খরচ = যা থাকার কথা। / Expected = opening + cash sales + cash tips − drawer expenses.</p>
+  {% if cl %}<div class="alert {{ 'alert-err' if cl.diff|abs > 0.5 else '' }}" role="status"><span>Expected {{ '{:,.2f}'.format(cl.expected) }} · Counted {{ '{:,.2f}'.format(cl.counted) }} · <b>{{ 'মিলেছে ✓ / Matches' if cl.diff|abs <= 0.5 else ('কম / Short ' if cl.diff<0 else 'বেশি / Over ') ~ '{:,.2f}'.format(cl.diff|abs) }}</b></span></div>{% endif %}
+  {% if hist %}<h3>সাম্প্রতিক ক্লোজিং / Recent closings</h3><div class="tw"><table class="rt"><thead><tr><th>Date</th><th>Expected</th><th>Counted</th><th>Difference</th><th>Note</th></tr></thead><tbody>
+  {% for h in hist %}<tr><td><a href="/accounts?day={{ h.day }}&tz={{ tz }}&cur={{ cur }}">{{ h.day }}</a></td><td>{{ '{:,.2f}'.format(h.expected) }}</td><td>{{ '{:,.2f}'.format(h.counted) }}</td><td class="{{ 'neg' if h.diff|abs>0.5 else 'pos' }}">{{ '{:+,.2f}'.format(h.diff) }}</td><td>{{ h.note or '' }}</td></tr>{% endfor %}
+  </tbody></table></div>{% endif %}
+</section>
+
+<section class="card">
+  <h2><svg class="i"><use href="#i-activity"/></svg>লাভের হিসাব <small>Profit report</small></h2>
+  <form method="get" action="/accounts" class="frm">
+    <input type="hidden" name="tz" value="{{ tz }}"><input type="hidden" name="day" value="{{ day }}"><input type="hidden" name="cur" value="{{ cur }}">
+    <div><label>থেকে / From</label><input type="date" name="pf" value="{{ pf }}"></div>
+    <div><label>পর্যন্ত / To</label><input type="date" name="pt" value="{{ pt }}"></div>
+    <div><button class="btn btn-secondary">Show</button></div>
+  </form>
+  <div class="kpis">
+    <div class="kpi"><small>বিক্রি / Sales</small><b>{{ cur }} {{ '{:,.2f}'.format(P.sales) }}</b></div>
+    <div class="kpi"><small>খরচ / Expenses</small><b>{{ cur }} {{ '{:,.2f}'.format(P.exp) }}</b></div>
+    <div class="kpi"><small>লাভ / Profit</small><b class="{{ 'pos' if P.profit>=0 else 'neg' }}">{{ cur }} {{ '{:,.2f}'.format(P.profit) }}</b><small>{{ P.margin }}% margin</small></div>
+    <div class="kpi"><small>বিল / Bills</small><b>{{ P.n }}</b><small>avg {{ '{:,.2f}'.format(P.avg) }}</small></div>
+  </div>
+  {% if bycat %}<h3>খরচ কোথায় গেল / Where the money went</h3><p>{% for k,v in bycat %}<span class="chip" style="display:inline-block;margin:2px 6px 2px 0;padding:.25rem .65rem;border-radius:99px;background:var(--surface-2);border:1px solid var(--line-2)">{{ catname.get(k,k) }}: <b>{{ '{:,.2f}'.format(v) }}</b></span>{% endfor %}</p>{% endif %}
+  <div class="tw"><table class="rt"><thead><tr><th>Date</th><th>Bills</th><th>Sales</th><th>Expenses</th><th>Profit</th></tr></thead><tbody>
+  {% for x in days %}<tr><td><a href="/accounts?day={{ x.day }}&tz={{ tz }}&cur={{ cur }}&pf={{ pf }}&pt={{ pt }}">{{ x.day }}</a></td><td>{{ x.n }}</td><td>{{ '{:,.2f}'.format(x.sales) }}</td><td>{{ '{:,.2f}'.format(x.exp) }}</td><td class="{{ 'pos' if x.profit>=0 else 'neg' }}">{{ '{:,.2f}'.format(x.profit) }}</td></tr>
+  {% else %}<tr><td colspan="5" class="hint">No data in this range.</td></tr>{% endfor %}
+  </tbody></table></div>
+  <p class="hint">লাভ = বিক্রি − খরচ। বিক্রি আসে বিল থেকে (টিপ বাদে), খরচ আপনি এখানে লেখেন। কাঁচামালের আসল দাম আলাদা না লিখলে এটা মোটামুটি লাভ। / Profit = sales − recorded expenses (tips excluded).</p>
+</section>
+</main></body></html>

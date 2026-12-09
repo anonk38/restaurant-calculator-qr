@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="bn"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#c9460a"><meta name="color-scheme" content="dark">
+<title>Backups — Restaurant Calculator</title>
+<style>{% include '_ui.css' %}
+.frm{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;align-items:end}
+.frm input,.frm select{width:100%;min-height:44px;padding:.6rem .8rem;border-radius:10px;border:1px solid var(--line-2);background:var(--surface-2);color:var(--text);font-size:16px}
+.frm label{display:block;font-size:.82rem;color:var(--muted,#9a8f85);margin-bottom:4px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:10px 0}
+.kpi{background:var(--surface-2);border:1px solid var(--line-2);border-radius:12px;padding:12px}.kpi b{display:block;font-size:1.2rem}.kpi small{color:var(--muted,#9a8f85)}
+.pos{color:#4ade80}.neg{color:#f87171}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row form{display:inline}
+</style></head>
+<body>
+{% include '_icons.html' %}
+<header class="bar"><div class="bar-in">
+  <div class="brand"><span class="logo"><svg class="i"><use href="#i-db"/></svg></span><div><b>Backups</b><small>{{ me.name }}</small></div></div>
+  <div class="bar-actions"><a class="btn btn-onbar" href="/admin">Admin</a><a class="btn btn-onbar" href="/">Calculator</a></div>
+</div></header>
+<main class="wrap">
+{% if msg %}<div class="alert" role="status"><svg class="i"><use href="#i-checkc"/></svg><span>{{ msg }}</span></div>{% endif %}
+
+<section class="card">
+  <h2><svg class="i"><use href="#i-db"/></svg>স্বয়ংক্রিয় ব্যাকআপ <small>Automatic backups</small></h2>
+  <form method="post" action="/admin/backups/save" class="frm">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div><label>Auto backup</label><select name="on"><option value="1" {{ 'selected' if c.on }}>ON</option><option value="0" {{ 'selected' if not c.on }}>OFF</option></select></div>
+    <div><label>প্রতি কত ঘণ্টা পরপর / Every (hours)</label><input type="number" name="hours" min="1" max="168" value="{{ c.hours }}"></div>
+    <div><label>কয়টা রাখবে / Keep latest</label><input type="number" name="keep" min="1" max="60" value="{{ c.keep }}"></div>
+    <div><button class="btn btn-primary">Save</button></div>
+  </form>
+  <p class="hint">সাইটে কেউ ঢুকলে সময় হয়ে গেলে নিজে থেকে কপি তৈরি হয় (আলাদা প্রোগ্রাম লাগে না)। <b>গুরুত্বপূর্ণ:</b> ব্যাকআপ একই সার্ভারে থাকে, তাই নিয়মিত একটা কপি নিজের ফোন/ড্রাইভে ডাউনলোড করে রাখুন।<br>A copy is made automatically on the first visit after the interval. Backups live on the same server, so download one now and then and keep it elsewhere.</p>
+  <form method="post" action="/admin/backups/now"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-secondary"><svg class="i"><use href="#i-download"/></svg>এখনই ব্যাকআপ নিন / Back up now</button></form>
+</section>
+<section class="card"><h2>সংরক্ষিত কপি <small>Saved copies</small></h2>
+<div class="tw"><table class="rt"><thead><tr><th>File</th><th>Time (UTC)</th><th>Size</th><th></th></tr></thead><tbody>
+{% for b in rows %}<tr><td>{{ b.name }}</td><td>{{ b.at }}</td><td>{{ (b.size/1024)|round|int }} KB</td><td><div class="row">
+  <a class="btn btn-secondary btn-sm" href="/admin/backups/{{ b.name }}/download">Download</a>
+  <form method="post" action="/admin/backups/{{ b.name }}/restore" data-confirm="এই কপি দিয়ে বর্তমান ডেটা বদলে যাবে। আগে একটা নিরাপত্তা কপি তৈরি হবে। নিশ্চিত?" onsubmit="return confirm(this.dataset.confirm)"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-danger btn-sm">Restore</button></form>
+  <form method="post" action="/admin/backups/{{ b.name }}/delete" onsubmit="return confirm('Delete?')"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-ghost btn-sm"><svg class="i"><use href="#i-trash"/></svg></button></form></div></td></tr>
+{% else %}<tr><td colspan="4" class="hint">No backups yet.</td></tr>{% endfor %}
+</tbody></table></div></section>
+</main></body></html>

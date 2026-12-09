@@ -23,7 +23,7 @@
 {% if one %}
 <section class="card">
   <h2>{{ one.name or one.phone }} {% if one.phone and one.name %}<small>{{ one.phone }}</small>{% endif %}</h2>
-  <p><b>{{ one.visits }}</b> visits &middot; {% for c, v in one.spent.items() %}<b>{{ c }} {{ "{:,.2f}".format(v) }}</b> {% endfor %}spent</p>
+  <p>{% if one.pts is not none %}<b>{{ one.pts }}</b> points &middot; {% endif %}<b>{{ one.visits }}</b> visits &middot; {% for c, v in one.spent.items() %}<b>{{ c }} {{ "{:,.2f}".format(v) }}</b> {% endfor %}spent</p>
   <h3>Items ordered / যা যা অর্ডার করেছেন</h3>
   <p>{% for n, q in one.top %}<span class="chp">{{ n }} × {{ q }}</span>{% endfor %}</p>
   <h3>Visits / ভিজিট</h3>
@@ -33,8 +33,8 @@
   <p><a class="btn btn-secondary" href="/admin/customers{% if q %}?q={{ q|urlencode }}{% endif %}">Back to list</a></p>
 </section>
 {% else %}
-<section class="card"><div class="tw"><table class="rt"><thead><tr><th>Name</th><th>Phone</th><th>Visits</th><th>Total spent</th><th>Last visit</th></tr></thead><tbody>
-{% for e in rows %}<tr><td><a href="/admin/customers?k={{ e.key|urlencode }}&q={{ q|urlencode }}"><b>{{ e.name or '—' }}</b></a></td><td>{{ e.phone or '—' }}</td><td>{{ e.visits }}</td><td>{% for c, v in e.spent.items() %}{{ c }} {{ "{:,.2f}".format(v) }}<br>{% endfor %}</td><td>{{ e.last }}</td></tr>
+<section class="card"><div class="tw"><table class="rt"><thead><tr><th>Name</th><th>Phone</th><th>Visits</th><th>Total spent</th>{% if rows and rows[0].pts is not none %}<th>Points</th>{% endif %}<th>Last visit</th></tr></thead><tbody>
+{% for e in rows %}<tr><td><a href="/admin/customers?k={{ e.key|urlencode }}&q={{ q|urlencode }}"><b>{{ e.name or '—' }}</b></a></td><td>{{ e.phone or '—' }}</td><td>{{ e.visits }}</td><td>{% for c, v in e.spent.items() %}{{ c }} {{ "{:,.2f}".format(v) }}<br>{% endfor %}</td>{% if e.pts is not none %}<td>{{ e.pts }}</td>{% endif %}<td>{{ e.last }}</td></tr>
 {% else %}<tr><td colspan="5" class="hint">No customers found.</td></tr>{% endfor %}
 </tbody></table></div></section>
 {% endif %}

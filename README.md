@@ -170,3 +170,10 @@ Floor (new order, waiter call, bill request) and Kitchen (new order to cook) pla
 - Then open `/setup`, enter the key + admin ID + name + password (10+ chars). The page closes itself once an admin exists. `setup_key.txt` can be deleted afterwards.
 - Admins can now create **more admins** in the admin panel (Role → admin) and can disable/delete other admins (never themselves).
 - `python init_db.py` still works if you prefer the console.
+
+## V5 — back-office
+- **Auto backups** (Admin → Auto backups): a copy of the database is made automatically when someone uses the site after the chosen interval (default every 24 h, keeps the latest 14). Back up now, download, delete, or restore any copy (a safety copy `pre-…` is made first). Files are in `data/backups/`. They live on the same server — download one regularly and keep it elsewhere.
+- **Accounts** (admin + manager, `/accounts`, also a button in the billing header): add expenses (ingredients, salary, rent, utilities, repairs, marketing, other; paid from drawer or elsewhere), **daily closing** (opening cash + cash sales + cash tips − drawer expenses = expected; enter counted cash to see short/over), and a **profit report** for any date range (sales − expenses, per day and per category). Days follow the browser's time zone.
+- **Coupons** (Admin → Coupons & Loyalty): percent or fixed-amount codes with minimum bill, max uses and expiry. Staff type the code on the billing screen and press Apply.
+- **Loyalty points**: switch on in the same page. Points come from the customer name/phone typed on bills (e.g. 1 point per 100 spent); when the staff types a known customer, the billing screen shows their visits/points and a "redeem" button that applies the reward as a discount. Points are checked on the server when the bill is saved.
+- Old databases upgrade themselves (new tables are created on first use).

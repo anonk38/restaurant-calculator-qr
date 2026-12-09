@@ -269,7 +269,9 @@ def index():
     data = {'settings': kv.get('rc_settings'), 'menu': kv.get('rc_menu'), 'bills': bills, 'cnt': d.execute('SELECT COALESCE(MAX(no),0) m FROM bills').fetchone()['m']}
     js = json.dumps(data, ensure_ascii=False).replace('</', '<\\/')
     flr = ('<a href="/floor" class="flr" aria-label="Floor" title="Floor / Kitchen / Pay" style="flex:none;display:inline-flex;align-items:center;gap:.4em;background:rgba(255,255,255,.18);color:#fff;border-radius:9px;padding:.45rem .75rem;font-weight:700;text-decoration:none;min-height:44px">'
-           '<svg class="i"><use href="#i-store"/></svg><span>Floor</span></a><style>@media(max-width:700px){.flr span{display:none}.flr{padding:.45rem .6rem!important}}</style>') if u['role'] in ('admin', 'manager') else ''
+           '<svg class="i"><use href="#i-store"/></svg><span>Floor</span></a>'
+           '<a href="/accounts" class="flr" aria-label="Accounts" title="Expenses / Daily closing / Profit" style="flex:none;display:inline-flex;align-items:center;gap:.4em;background:rgba(255,255,255,.18);color:#fff;border-radius:9px;padding:.45rem .75rem;font-weight:700;text-decoration:none">'
+           '<svg class="i"><use href="#i-chart"/></svg><span>Accounts</span></a><style>@media(max-width:700px){.flr span{display:none}.flr{padding:.45rem .6rem!important}}</style>') if u['role'] in ('admin', 'manager') else ''
     bar = (flr +
            '<span class="ub" style="font-size:.8rem;white-space:nowrap">%s (%s)</span><form method="post" action="/logout" style="display:inline;flex:none">'
            '<input type="hidden" name="csrf" value="%s"><button style="background:rgba(255,255,255,.18);color:#fff;border:0;border-radius:9px;padding:.45rem .75rem;font-weight:700;cursor:pointer">Logout</button></form>'
@@ -304,13 +306,18 @@ def api_bill():
     after = sub - d; svc = after * sp / 100; vat = (after + svc) * vp / 100; total = round(after + svc + vat, 2); paid = num(j.get('paid'))
     b = {'id': j['id'][:40], 'date': j.get('date') or '', 'table': str(j.get('table', ''))[:40], 'cust': str(j.get('cust', ''))[:80], 'items': its, 'cur': j['cur'],
          'dtype': 'pct' if j.get('dtype') == 'pct' else 'amt', 'dval': dv, 'svcP': sp, 'vatP': vp, 'sub': round(sub, 2), 'disc': round(d, 2), 'svc': round(svc, 2), 'vat': round(vat, 2),
-         'total': total, 'pay': str(j.get('pay', 'cash'))[:12], 'paid': paid, 'change': round(paid - total, 2) if paid > total else 0}
+         'total': total, 'pay': str(j.get('pay', 'cash'))[:12], 'paid': paid, 'change': round(paid - total, 2) if paid > total else 0,
+         'coupon': str(j.get('coupon') or '')[:30], 'redeem': int(num(j.get('redeem'), 0, 100000))}
+    if (b['coupon'] or b['redeem']) and app.config.get('SETTLE_BILL'):
+        err = app.config['SETTLE_BILL'](b)
+        if err: return jsonify(error=err), 400
     dbc = db(); no = dbc.execute('SELECT COALESCE(MAX(no),0)+1 n FROM bills').fetchone()['n']; b['no'] = no
     label = '%s (%s) — %s' % (u['name'], u['emp_id'], u['role'])
     try:
         dbc.execute('INSERT INTO bills(cid,no,user_id,user_label,total,cur,pay,tbl,data) VALUES(?,?,?,?,?,?,?,?,?)', (b['id'], no, u['id'], label, total, b['cur'], b['pay'], b['table'], json.dumps(b)))
         dbc.commit()
     except sqlite3.IntegrityError: return jsonify(error='duplicate bill'), 409
+    if b['coupon'] and app.config.get('COUNT_COUPON'): app.config['COUNT_COUPON'](b['coupon'])
     if j.get('kids') and app.config.get('LINK_STAFF_ORDERS'): app.config['LINK_STAFF_ORDERS'](dbc, j.get('kids'), b['id'])  # orders already sent to the kitchen
     log('bill', u['id'], u['emp_id'], 'bill #%d, %s %.2f' % (no, b['cur'], total))
     return jsonify(no=no, by=label)
@@ -402,6 +409,9 @@ def u_act(i, act):
 # ---------- tables / QR menu / kitchen / split pay (see hospitality.py) ----------
 import hospitality
 hospitality.init(app, db, need, me, log, CURS)
+import ops
+app.config['INIT_DB'] = init_db
+ops.init(app, db, need, me, log, CURS, DB)
 
 if __name__ == '__main__':
     app.run(debug=False, port=5000)

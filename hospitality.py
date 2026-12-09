@@ -377,14 +377,17 @@ def init(app, db, need, me, log, CURS):
             ph = norm_phone(c); name = re.sub(r'\+?\d[\d\s-]{6,}\d', '', c).strip(' ·-,:')
             key = ph or name.lower()
             if not key: continue
-            e = out.setdefault(key, {'key': key, 'phone': ph, 'name': '', 'visits': 0, 'spent': {}, 'last': r['created_at'], 'items': {}, 'bills': []})
+            e = out.setdefault(key, {'key': key, 'phone': ph, 'name': '', 'visits': 0, 'spent': {}, 'last': r['created_at'], 'items': {}, 'bills': [], 'amt': 0.0, 'redeemed': 0})
             if name and not e['name']: e['name'] = name
             if ph and not e['phone']: e['phone'] = ph
+            e['amt'] += float(r['total']); e['redeemed'] += int(b.get('redeem') or 0)
             e['visits'] += 1; e['spent'][r['cur']] = round(e['spent'].get(r['cur'], 0) + float(r['total']), 2)
             for i in b.get('items', []):
                 nm = str(i.get('name', '')); e['items'][nm] = e['items'].get(nm, 0) + int(i.get('qty', 0) or 0)
             e['bills'].append({'no': b.get('no'), 'at': r['created_at'], 'table': b.get('table', ''), 'total': r['total'], 'cur': r['cur']})
         return out
+
+    app.config['CUST_ROWS'] = cust_rows; app.config['NORM_PHONE'] = norm_phone
 
     @app.route('/admin/customers')
     @need('admin')
@@ -395,6 +398,8 @@ def init(app, db, need, me, log, CURS):
         lst.sort(key=lambda e: (-e['visits'], e['name']))
         one = rows.get(k)
         if one: one = dict(one, top=sorted(one['items'].items(), key=lambda x: -x[1])[:40])
+        pf = app.config.get('LOY_POINTS')
+        for e in lst[:300] + ([one] if one else []): e['pts'] = pf(e) if pf else None
         return render_template('customers.html', me=me(), rows=lst[:300], q=request.args.get('q') or '', one=one, total=len(rows))
 
     # ------------------------------------------------------------------ admin: tables, QR, guest zone, reviews
