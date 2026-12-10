@@ -187,3 +187,8 @@ Floor (new order, waiter call, bill request) and Kitchen (new order to cook) pla
 ## V7 — billing screen: returning-customer search + kitchen delivery check
 - **Customer search while billing:** type a name or part of a phone number in "Customer name / phone"; matching returning customers appear (visits, last visit, points). Tap one to fill name **and** phone into the bill.
 - **Send to kitchen** now tells the employee whether a kitchen screen is actually watching: the kitchen page reports it is open (and whether its alarm sound is switched on). If the kitchen screen is closed, or its sound is off, the employee sees a warning to tell the kitchen. **Kitchen staff must tap once on the kitchen page after opening it** (browsers only allow sound after a tap).
+
+## V8 — pay at the counter, keep tracking the table
+- **Save / Save & Print on the billing screen now also sends any not-yet-sent items to the kitchen** when a Floor table is selected (no table = take-away, nothing goes to the kitchen).
+- **A saved bill no longer makes the order disappear.** Orders stay on the kitchen screen until cooked and on the Floor until *served*, even if already paid at the counter. The table card shows the customer's name/phone and a "Paid" tag; the table becomes Free only when everything is served and paid. A paid order cannot be cancelled from the Floor (delete the bill first).
+- The customer name/phone typed on the billing screen is stored with the kitchen order and shown on the Floor (table card, ready cards, Pay tab).

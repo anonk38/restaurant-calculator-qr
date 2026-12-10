@@ -599,18 +599,21 @@ function renderKitchBtn(){
 }
 $('#tblChips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const v=b.dataset.t;cur.table=cur.table===v?'':v;$('#fTable').value=cur.table;renderTblChips();renderBill()});
 function loadTables(){fetch('/api/tables',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.tables){TBLS=j.tables;renderTblChips();renderKitchBtn()}}).catch(()=>{})}
-$('#kitchBtn').onclick=()=>{
-  if(!cur.table){toast('আগে টেবিল বেছে নিন',false);return}
-  if(!TBLS.some(t=>t.label===cur.table)){toast('তালিকা থেকে টেবিল বেছে নিন',false);return}
-  const its=cart.map(i=>({id:i.id,name:i.name,price:i.price,qty:i.qty-(sentQ[i.id]||0)})).filter(i=>i.qty>0);
-  if(!its.length)return;
-  const r=api('/api/staff/order',{table:cur.table,items:its});
-  if(!r||r.__err){toast((r&&r.__err)||'error',false);return}
+function unsentItems(){return cart.map(i=>({id:i.id,name:i.name,price:i.price,qty:i.qty-(sentQ[i.id]||0)})).filter(i=>i.qty>0)}
+function sendKitchen(quiet){
+  const its=unsentItems();if(!its.length)return true;
+  const r=api('/api/staff/order',{table:cur.table,cust:cur.cust,items:its});
+  if(!r||r.__err){toast((r&&r.__err)||'error',false);return false}
   its.forEach(i=>{sentQ[i.id]=(sentQ[i.id]||0)+i.qty});sentIds.push(r.id);
   if(!r.kitchen)toast('পাঠানো হয়েছে, কিন্তু কিচেন স্ক্রিন এখন খোলা নেই — কিচেনকে জানান',false);
   else if(!r.sound)toast('পাঠানো হয়েছে, কিন্তু কিচেনের সাউন্ড বন্ধ — কিচেনকে জানান',false);
-  else toast('কিচেনে পাঠানো হয়েছে');
-  loadTables();renderKitchBtn();
+  else if(!quiet)toast('কিচেনে পাঠানো হয়েছে');
+  loadTables();renderKitchBtn();return true;
+}
+$('#kitchBtn').onclick=()=>{
+  if(!cur.table){toast('আগে টেবিল বেছে নিন',false);return}
+  if(!TBLS.some(t=>t.label===cur.table)){toast('তালিকা থেকে টেবিল বেছে নিন',false);return}
+  sendKitchen(false);
 };
 function resetForm(){
   sentQ={};sentIds=[];cart=[];cur={table:'',cust:'',disc:'',dtype:'amt',svc:SET.svc||'',vat:SET.vat||'',pay:'cash',paid:'',coupon:'',redeem:0};
@@ -619,6 +622,7 @@ function resetForm(){
 $('#clearBill').onclick=()=>{if(!cart.length&&!cur.disc&&!cur.paid)return;confirmBox('বর্তমান বিল পরিষ্কার করবেন?',()=>{resetForm();renderGrid();renderBill()})};
 function saveBill(){
   if(!cart.length){toast('আগে বিলে খাবার যোগ করুন',false);return null}
+  if(cur.table&&TBLS.some(t=>t.label===cur.table)&&unsentItems().length&&!sendKitchen(true))return null; /* items not yet in the kitchen go now */
   const c=calc(cart,cur);
   const kids=sentIds.slice();const b={id:'b'+Date.now(),no:++CNT,kids,cur:SET.cur,date:new Date().toISOString(),table:cur.table,cust:cur.cust,items:cart.map(i=>({...i})),
     disc:c.disc,dtype:cur.dtype,dval:+cur.disc||0,svcP:+cur.svc||0,vatP:+cur.vat||0,svc:c.svc,vat:c.vat,sub:c.sub,total:c.total,pay:cur.pay,paid:c.paid,change:c.change,coupon:cur.coupon||'',redeem:cur.redeem||0};

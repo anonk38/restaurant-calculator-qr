@@ -318,7 +318,7 @@ def api_bill():
         dbc.commit()
     except sqlite3.IntegrityError: return jsonify(error='duplicate bill'), 409
     if b['coupon'] and app.config.get('COUNT_COUPON'): app.config['COUNT_COUPON'](b['coupon'])
-    if j.get('kids') and app.config.get('LINK_STAFF_ORDERS'): app.config['LINK_STAFF_ORDERS'](dbc, j.get('kids'), b['id'])  # orders already sent to the kitchen
+    if j.get('kids') and app.config.get('LINK_STAFF_ORDERS'): app.config['LINK_STAFF_ORDERS'](dbc, j.get('kids'), b['id'], b['cust'])  # orders already sent to the kitchen
     log('bill', u['id'], u['emp_id'], 'bill #%d, %s %.2f' % (no, b['cur'], total))
     return jsonify(no=no, by=label)
 

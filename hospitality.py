@@ -13,6 +13,7 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 DEF_SET = {'name': 'আমার রেস্টুরেন্ট', 'vat': 0, 'svc': 0, 'cur': 'BDT', 'lang': 'bn', 'num': 'auto', 'theme': 'dark'}
 DEF_GUEST = {'wifi_name': '', 'wifi_pass': '', 'welcome': '', 'goal': 500, 'reward': 'Free dessert',
              'pts_order': 20, 'pts_review': 50, 'pts_win': 10, 'games': 1}
+ACTIVE = "status!='cancelled' AND NOT (paid=1 AND status='served')"   # an order stays on the floor until it is served, even when already paid at the counter
 STATUS_NEXT = {'new': ('cooking', 'cancelled'), 'cooking': ('ready', 'cancelled'), 'ready': ('served', 'cancelled')}
 METHODS = {'BDT': ('cash', 'bkash', 'nagad', 'card'), 'USD': ('cash', 'card', 'wallet'), 'GBP': ('cash', 'card', 'wallet')}
 _hits = {}
@@ -28,7 +29,7 @@ def init(app, db, need, me, log, CURS):
         if db().execute("SELECT 1 FROM sqlite_master WHERE name='dtables'").fetchone() is None:
             db().executescript(open(os.path.join(BASE, 'schema.sql')).read()); db().commit()
         cols = {r[1] for r in db().execute('PRAGMA table_info(orders)')}
-        for col, ddl in (('dev', 'TEXT'), ('hold', 'INTEGER NOT NULL DEFAULT 0')):
+        for col, ddl in (('dev', 'TEXT'), ('hold', 'INTEGER NOT NULL DEFAULT 0'), ('cust', 'TEXT')):
             if col not in cols:
                 try: db().execute('ALTER TABLE orders ADD COLUMN %s %s' % (col, ddl)); db().commit()
                 except sqlite3.OperationalError: pass  # another worker added it first
@@ -72,7 +73,7 @@ def init(app, db, need, me, log, CURS):
 
     def order_json(r):
         return {'id': r['id'], 'tid': r['tid'], 'status': r['status'], 'items': json.loads(r['items']), 'total': r['total'],
-                'note': r['note'] or '', 'paid': r['paid'], 'hold': r['hold'], 'ago': r['ago'], 'uago': r['uago']}
+                'note': r['note'] or '', 'paid': r['paid'], 'hold': r['hold'], 'cust': (r['cust'] if 'cust' in r.keys() else '') or '', 'ago': r['ago'], 'uago': r['uago']}
 
     AGO = "CAST(strftime('%s','now') AS INTEGER)-CAST(strftime('%s',{c}) AS INTEGER)"
     ORD_SEL = 'SELECT *, ' + AGO.format(c='created_at') + ' ago, ' + AGO.format(c='updated_at') + ' uago FROM orders '
@@ -122,7 +123,7 @@ def init(app, db, need, me, log, CURS):
                 if now - int(seen.get('t', 0)) >= 5 or bool(seen.get('snd')) != (request.args.get('snd') == '1'):
                     db().execute('INSERT INTO kv(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', ('rc_kseen', json.dumps({'t': now, 'snd': request.args.get('snd') == '1'}))); db().commit()
             except Exception: pass
-        rows = db().execute(ORD_SEL.replace('FROM orders', 'FROM orders') + "WHERE paid=0 AND status IN('cooking','ready') ORDER BY updated_at, id").fetchall()
+        rows = db().execute(ORD_SEL.replace('FROM orders', 'FROM orders') + "WHERE status IN('cooking','ready') ORDER BY updated_at, id").fetchall()
         lab = {t['id']: t['label'] for t in db().execute('SELECT id,label FROM dtables')}
         return jsonify(orders=[dict(order_json(o), tlabel=lab.get(o['tid'], '?')) for o in rows])
 
@@ -130,7 +131,7 @@ def init(app, db, need, me, log, CURS):
     @need('kitchen', 'manager', 'admin', api=True)
     def kitchen_ready(oid):
         ensure(); u = me()
-        n = db().execute("UPDATE orders SET status='ready',updated_at=datetime('now') WHERE id=? AND status='cooking' AND paid=0", (oid,)).rowcount; db().commit()
+        n = db().execute("UPDATE orders SET status='ready',updated_at=datetime('now') WHERE id=? AND status='cooking'", (oid,)).rowcount; db().commit()
         if not n: return jsonify(error='not allowed'), 400
         log('order_ready', u['id'], u['emp_id'], 'order #%d' % oid)
         return jsonify(ok=1)
@@ -279,14 +280,15 @@ def init(app, db, need, me, log, CURS):
     def floor_state():
         ensure(); auto_confirm(); d = db(); s = settings()
         tabs = d.execute('SELECT * FROM dtables WHERE active=1 ORDER BY length(label), label').fetchall()
-        orders = d.execute(ORD_SEL + "WHERE paid=0 AND status!='cancelled' ORDER BY id").fetchall()
+        orders = d.execute(ORD_SEL + "WHERE %s ORDER BY id" % ACTIVE).fetchall()
         calls = d.execute('SELECT *, ' + AGO.format(c='created_at') + ' ago FROM calls WHERE done=0 ORDER BY id').fetchall()
         lab = {t['id']: t['label'] for t in tabs}
         out_t = []
         for t in tabs:
             oo = [o for o in orders if o['tid'] == t['id']]; cc = [c for c in calls if c['tid'] == t['id']]
             out_t.append({'id': t['id'], 'label': t['label'], 'seats': t['seats'], 'status': table_status(oo, {c['kind'] for c in cc}),
-                          'due': r2(sum(o['total'] for o in oo if o['status'] != 'new')), 'n': len(oo)})
+                          'due': r2(sum(o['total'] for o in oo if o['status'] != 'new' and not o['paid'])), 'n': len(oo),
+                          'paid_all': bool(oo) and all(o['paid'] for o in oo), 'cust': next((o['cust'] for o in reversed(oo) if o['cust']), '')})
         return jsonify(tables=out_t, settings=s, methods=METHODS[s['cur']], cur=s['cur'], auto=auto_settings(), role=me()['role'],
                        orders=[dict(order_json(o), tlabel=lab.get(o['tid'], '?')) for o in orders if o['tid'] in lab],
                        calls=[{'id': c['id'], 'tid': c['tid'], 'tlabel': lab.get(c['tid'], '?'), 'kind': c['kind'], 'ago': c['ago'], 'meta': json.loads(c['meta']) if c['meta'] else None} for c in calls if c['tid'] in lab])
@@ -295,8 +297,9 @@ def init(app, db, need, me, log, CURS):
     @need('admin', 'manager', api=True)
     def floor_order_status(oid):
         ensure(); u = me(); new = (request.get_json(silent=True) or {}).get('status')
-        o = db().execute('SELECT o.*, t.label FROM orders o JOIN dtables t ON t.id=o.tid WHERE o.id=? AND o.paid=0', (oid,)).fetchone()
+        o = db().execute('SELECT o.*, t.label FROM orders o JOIN dtables t ON t.id=o.tid WHERE o.id=?', (oid,)).fetchone()
         if not o or new not in STATUS_NEXT.get(o['status'], ()): return jsonify(error='not allowed'), 400
+        if new == 'cancelled' and o['paid']: return jsonify(error='this order is already paid: delete the bill first'), 400
         if new == 'cancelled' and o['status'] != 'new' and u['role'] == 'employee': return jsonify(error='only a manager can cancel after cooking started'), 403
         db().execute("UPDATE orders SET status=?,updated_at=datetime('now') WHERE id=?", (new, oid)); db().commit()
         log('order_' + new, u['id'], u['emp_id'], '%s order #%d' % (o['label'], oid))
@@ -362,7 +365,7 @@ def init(app, db, need, me, log, CURS):
     def api_tables():
         ensure()
         rows = db().execute('SELECT id,label FROM dtables WHERE active=1 ORDER BY length(label), label').fetchall()
-        busy = {r['tid'] for r in db().execute("SELECT DISTINCT tid FROM orders WHERE paid=0 AND status!='cancelled'")}
+        busy = {r['tid'] for r in db().execute("SELECT DISTINCT tid FROM orders WHERE %s" % ACTIVE)}
         return jsonify(tables=[{'label': r['label'], 'busy': r['id'] in busy} for r in rows])
 
     @app.post('/api/staff/order')
@@ -384,15 +387,15 @@ def init(app, db, need, me, log, CURS):
             m = by_id.get(x.get('id')) or {}
             items.append({'id': str(x.get('id', ''))[:30], 'n': str(x.get('name', ''))[:100], 'c': str(m.get('cat') or x.get('cat') or '')[:60], 'p': p, 'q': q}); total += p * q
         if not items: return jsonify(error='empty order'), 400
-        cur = db().execute("INSERT INTO orders(tid,status,items,total,note,dev,hold) VALUES(?,'cooking',?,?,?,'staff',0)", (t['id'], json.dumps(items, ensure_ascii=False), r2(total), str(j.get('note') or '')[:200]))
+        cur = db().execute("INSERT INTO orders(tid,status,items,total,note,dev,hold,cust) VALUES(?,'cooking',?,?,?,'staff',0,?)", (t['id'], json.dumps(items, ensure_ascii=False), r2(total), str(j.get('note') or '')[:200], re.sub(r'[<>]', '', str(j.get('cust') or ''))[:80].strip()))
         db().commit(); log('staff_order', u['id'], u['emp_id'], '%s order #%d %.2f' % (t['label'], cur.lastrowid, total))
         seen = kv('rc_kseen', None) or {}; online = time.time() - int(seen.get('t', 0)) <= 20
         return jsonify(ok=1, id=cur.lastrowid, kitchen=bool(online), sound=bool(online and seen.get('snd')))
 
-    def link_staff_orders(dbc, ids, cid):
+    def link_staff_orders(dbc, ids, cid, cust=''):
         """The bill saved on the billing screen already covers the orders sent to the kitchen: mark them paid so Floor does not bill twice."""
         ok = [int(i) for i in ids if isinstance(i, int)][:50] if isinstance(ids, list) else []
-        for i in ok: dbc.execute("UPDATE orders SET paid=1,bill_cid=?,updated_at=datetime('now') WHERE id=? AND dev='staff' AND paid=0", (cid, i))
+        for i in ok: dbc.execute("UPDATE orders SET paid=1,bill_cid=?,cust=COALESCE(NULLIF(?,''),cust),updated_at=datetime('now') WHERE id=? AND dev='staff' AND paid=0", (cid, str(cust or '')[:80], i))
         dbc.commit()
     app.config['LINK_STAFF_ORDERS'] = link_staff_orders
 
