@@ -61,5 +61,5 @@
     setInterval(refresh, 1500); refresh();
   }
   function toggle() { enabled = !enabled; try { localStorage.setItem('al_on', enabled ? '1' : '0'); } catch (e) {} if (!enabled) quiet(); else { unlock(); } refresh(); return enabled; }
-  w.Alarm = { init: init, ring: ring, stop: stop, toggle: toggle, enabled: function () { return enabled; }, ringing: function () { return ringing; }, unlock: unlock };
+  w.Alarm = { ready: function () { return enabled && running(); }, init: init, ring: ring, stop: stop, toggle: toggle, enabled: function () { return enabled; }, ringing: function () { return ringing; }, unlock: unlock };
 })(window);

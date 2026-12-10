@@ -116,6 +116,12 @@ def init(app, db, need, me, log, CURS):
     @need('kitchen', 'manager', 'admin', api=True)
     def kitchen_state():
         ensure(); auto_confirm()
+        if me()['role'] == 'kitchen':   # lets the billing screen tell staff whether a kitchen screen is really watching
+            try:
+                now = int(time.time()); seen = kv('rc_kseen', None) or {}
+                if now - int(seen.get('t', 0)) >= 5 or bool(seen.get('snd')) != (request.args.get('snd') == '1'):
+                    db().execute('INSERT INTO kv(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', ('rc_kseen', json.dumps({'t': now, 'snd': request.args.get('snd') == '1'}))); db().commit()
+            except Exception: pass
         rows = db().execute(ORD_SEL.replace('FROM orders', 'FROM orders') + "WHERE paid=0 AND status IN('cooking','ready') ORDER BY updated_at, id").fetchall()
         lab = {t['id']: t['label'] for t in db().execute('SELECT id,label FROM dtables')}
         return jsonify(orders=[dict(order_json(o), tlabel=lab.get(o['tid'], '?')) for o in rows])
@@ -380,7 +386,8 @@ def init(app, db, need, me, log, CURS):
         if not items: return jsonify(error='empty order'), 400
         cur = db().execute("INSERT INTO orders(tid,status,items,total,note,dev,hold) VALUES(?,'cooking',?,?,?,'staff',0)", (t['id'], json.dumps(items, ensure_ascii=False), r2(total), str(j.get('note') or '')[:200]))
         db().commit(); log('staff_order', u['id'], u['emp_id'], '%s order #%d %.2f' % (t['label'], cur.lastrowid, total))
-        return jsonify(ok=1, id=cur.lastrowid)
+        seen = kv('rc_kseen', None) or {}; online = time.time() - int(seen.get('t', 0)) <= 20
+        return jsonify(ok=1, id=cur.lastrowid, kitchen=bool(online), sound=bool(online and seen.get('snd')))
 
     def link_staff_orders(dbc, ids, cid):
         """The bill saved on the billing screen already covers the orders sent to the kitchen: mark them paid so Floor does not bill twice."""
@@ -418,6 +425,20 @@ def init(app, db, need, me, log, CURS):
         return out
 
     app.config['CUST_ROWS'] = cust_rows; app.config['NORM_PHONE'] = norm_phone
+
+    @app.get('/api/customers/search')
+    @need('admin', 'manager', 'employee', api=True)
+    def api_cust_search():
+        """Billing screen: type a name or phone, pick a returning customer."""
+        q = (request.args.get('q') or '').strip()[:60]; qd = re.sub(r'\D', '', q); ql = q.lower()
+        if len(q) < 2 or (qd and len(qd) == len(re.sub(r'[\s+-]', '', q)) and len(qd) < 3): return jsonify(rows=[])
+        pf = app.config.get('LOY_POINTS'); out = []
+        for e in cust_rows().values():
+            hit = (qd and len(qd) >= 3 and qd in e['phone']) or (ql and ql in (e['name'] or '').lower())
+            if hit: out.append(e)
+        out.sort(key=lambda e: (-e['visits'], e['name']))
+        return jsonify(rows=[{'name': e['name'], 'phone': e['phone'], 'visits': e['visits'], 'last': e['last'][:10], 'points': pf(e) if pf else None,
+                              'spent': e['spent']} for e in out[:6]])
 
     @app.route('/admin/customers')
     @need('admin')

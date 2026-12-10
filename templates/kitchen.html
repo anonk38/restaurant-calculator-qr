@@ -72,7 +72,7 @@ function alarmCheck(first){
   if(first||Date.now()-lastRing>45000){lastRing=Date.now();Alarm.ring('NEW ORDER · '+p.map(function(o){return o.tlabel}).filter(function(v,i,a){return a.indexOf(v)===i}).join(', '),10)}
 }
 var known={};
-function poll(){api('/api/kitchen/state').then(function(j){
+function poll(){api('/api/kitchen/state?snd='+(Alarm.ready()?1:0)).then(function(j){
   if(j.__err)return;
   var firstLoad=ack===null;S=j;
   if(firstLoad)ack={};

@@ -183,3 +183,7 @@ Floor (new order, waiter call, bill request) and Kitchen (new order to cook) pla
 - **Floor → Pay:** the coupon is pre-filled and re-checked by the server; staff see the customer's points and can apply/remove the coupon or redeem points before saving. One of coupon / points per bill. Tip is calculated after the discount.
 - Final amounts are always computed by the server when staff save the bill; the guest figure is an estimate. Coupon use is counted only when the bill is saved.
 - Guests can only see a points number for a phone they type (no name or history), and coupon/points checks are rate-limited.
+
+## V7 — billing screen: returning-customer search + kitchen delivery check
+- **Customer search while billing:** type a name or part of a phone number in "Customer name / phone"; matching returning customers appear (visits, last visit, points). Tap one to fill name **and** phone into the bill.
+- **Send to kitchen** now tells the employee whether a kitchen screen is actually watching: the kitchen page reports it is open (and whether its alarm sound is switched on). If the kitchen screen is closed, or its sound is off, the employee sees a warning to tell the kitchen. **Kitchen staff must tap once on the kitchen page after opening it** (browsers only allow sound after a tap).
